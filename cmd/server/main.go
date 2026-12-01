@@ -35,11 +35,10 @@ func main() {
 		args = args[2:]
 	}
 	if len(args) > 0 {
-		switch args[0] {
-		case "completion", "__complete", "__completeNoDesc":
-			// The shell hooks call the hidden commands. Dispatch them before
-			// flag parsing so a candidate word is never read as a flag.
-			if code := completion.Main(command.ServerCompletionSpec(), args[0], args[1:]); code != 0 {
+		// The shell hooks call the hidden completion commands. Dispatch them
+		// before flag parsing so a candidate word is never read as a flag.
+		if code, handled := completion.Main(command.ServerCompletionSpec(), args[0], args[1:]); handled {
+			if code != 0 {
 				os.Exit(code)
 			}
 			return

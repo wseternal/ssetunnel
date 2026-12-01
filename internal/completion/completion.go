@@ -19,7 +19,8 @@ import (
 type Directive int
 
 const (
-	// Default completes file names in addition to the candidates.
+	// Default hands the position back to the shell. The wrappers never merge
+	// candidates into that fallback, so a Default result carries none.
 	Default Directive = 0
 	// NoFileComp completes only the returned candidates.
 	NoFileComp Directive = 2
@@ -217,19 +218,19 @@ func describe(value, help string) string {
 	return value + "\t" + help
 }
 
-// Main runs one completion entry point and returns the process exit code.
-// The caller dispatches name before flag parsing.
-func Main(spec *Command, name string, args []string) int {
+// Main runs one completion entry point. It reports handled=false when name is
+// not a completion command so the caller can continue its own dispatch. Both
+// callers invoke it before flag parsing.
+func Main(spec *Command, name string, args []string) (code int, handled bool) {
 	switch name {
 	case "__complete":
-		return writeCandidates(os.Stdout, spec, args, true)
+		return writeCandidates(os.Stdout, spec, args, true), true
 	case "__completeNoDesc":
-		return writeCandidates(os.Stdout, spec, args, false)
+		return writeCandidates(os.Stdout, spec, args, false), true
 	case "completion":
-		return writeScript(os.Stdout, spec, args)
+		return writeScript(os.Stdout, spec, args), true
 	}
-	fmt.Fprintf(os.Stderr, "completion: unknown command %q\n", name)
-	return 2
+	return 0, false
 }
 
 // writeCandidates prints one candidate per line and ends with the directive

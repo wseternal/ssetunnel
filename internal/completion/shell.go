@@ -45,11 +45,27 @@ func bashScript(bin string) string {
         fi
     done <<< "$out"
     local cur=${COMP_WORDS[COMP_CWORD]:-}
+    # Bash replaces only the text after the last word-break character, so a
+    # fragment of the form --flag=value is answered with the value alone.
+    local value=$cur head=
+    if [[ $cur == *=* ]]; then
+        head=${cur%%%%=*}=
+        value=${cur#*=}
+    fi
     if (( directive & 2 )); then
-        COMPREPLY=($(compgen -W "${candidates[*]}" -- "$cur"))
+        if [[ -z $head ]]; then
+            COMPREPLY=($(compgen -W "${candidates[*]}" -- "$cur"))
+            return 0
+        fi
+        local -a values=()
+        local candidate
+        for candidate in "${candidates[@]}"; do
+            values+=("${candidate#"$head"}")
+        done
+        COMPREPLY=($(compgen -W "${values[*]}" -- "$value"))
         return 0
     fi
-    COMPREPLY=($(compgen -f -- "$cur"))
+    COMPREPLY=($(compgen -f -- "$value"))
     compopt -o filenames 2>/dev/null
 }
 complete -F %[2]s %[1]s

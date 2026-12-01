@@ -37,14 +37,15 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
-	switch os.Args[1] {
-	case "completion", "__complete", "__completeNoDesc":
-		// The shell hooks call the hidden commands. Dispatch them before
-		// flag parsing so a candidate word is never read as a flag.
-		if code := completion.Main(clicommand.CompletionSpec(), os.Args[1], os.Args[2:]); code != 0 {
+	// The shell hooks call the hidden completion commands. Dispatch them
+	// before flag parsing so a candidate word is never read as a flag.
+	if code, handled := completion.Main(clicommand.CompletionSpec(), os.Args[1], os.Args[2:]); handled {
+		if code != 0 {
 			os.Exit(code)
 		}
 		return
+	}
+	switch os.Args[1] {
 	case "login":
 		err = clicommand.RunLogin(ctx, os.Args[2:])
 	case "agent":
