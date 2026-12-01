@@ -71,6 +71,49 @@ func ApplyServerDefaults(s *http.Server) {
 	s.DisableGeneralOptionsHandler = true
 }
 
+// WithPrefix mounts next under prefix on the console port. The bare prefix is
+// served as the console root, every path below it gets the prefix stripped, and
+// anything outside the prefix answers 404.
+//
+// Serving the bare prefix is not cosmetic. http.StripPrefix turns "/console"
+// into an empty path, and gorilla/mux's clean-path rule then answers that with
+// a 301 to "/", dropping the base the frontend bundle is built with. A prefix
+// match also needs a segment boundary — StripPrefix alone would turn
+// "/consolexyz" into "xyz" — so the mount decides both cases above the router.
+func WithPrefix(prefix string, next http.Handler) http.Handler {
+	base := strings.TrimSuffix(prefix, "/")
+	if base == "" {
+		return next
+	}
+	stripped := http.StripPrefix(base, next)
+	root := serveRoot(next)
+	notFound := consoleHeaders(http.NotFoundHandler())
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch p := req.URL.Path; {
+		case p == base:
+			root.ServeHTTP(w, req)
+		case strings.HasPrefix(p, base+"/"):
+			stripped.ServeHTTP(w, req)
+		default:
+			notFound.ServeHTTP(w, req)
+		}
+	})
+}
+
+// serveRoot serves next as if the request path were "/", so a mounted prefix
+// without its trailing slash behaves exactly like the slash form.
+func serveRoot(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r2 := new(http.Request)
+		*r2 = *req
+		u := *req.URL
+		u.Path = "/"
+		u.RawPath = ""
+		r2.URL = &u
+		next.ServeHTTP(w, r2)
+	})
+}
+
 // missWindow lets one class of console miss write at most one journal record a
 // minute, so an unauthenticated scanner cannot produce a record per request.
 //

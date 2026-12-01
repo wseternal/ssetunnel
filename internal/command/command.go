@@ -250,14 +250,13 @@ func RunServer(ctx context.Context, args []string) error {
 
 	if consoleLn != nil {
 		var consoleHandler http.Handler = consoleserver.NewConsoleHandler(ctx, store, srv.Reg, srv.MetricsCollector(), srv)
-		if *consolePrefix != "" {
-			// The committed frontend dist is built with base: '/console' (defined
-			// in vite.config.ts), so every asset URL and fetch path carries the
-			// prefix.  Strip it before routing so direct access on the console
-			// port works without a reverse proxy.  In production behind a reverse
-			// proxy that already strips the prefix, pass --console-prefix="".
-			consoleHandler = http.StripPrefix(*consolePrefix, consoleHandler)
-		}
+		// The committed frontend dist is built with base: '/console' (defined in
+		// vite.config.ts), so every asset URL and fetch path carries the prefix.
+		// WithPrefix serves "/console" as the console root and strips the prefix
+		// below it, so direct access on the console port works without a reverse
+		// proxy. In production behind a reverse proxy that already strips the
+		// prefix, pass --console-prefix="".
+		consoleHandler = consoleserver.WithPrefix(*consolePrefix, consoleHandler)
 		consoleSrv := &http.Server{
 			Handler:      consoleHandler,
 			ReadTimeout:  15 * time.Second,
