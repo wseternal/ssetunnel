@@ -73,7 +73,23 @@ jobs:
           merge-multiple: true
 
       - name: Generate checksums
-        run: cd dist && sha256sum ssetunnel-* server-* cli-* > checksums.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          shopt -s nullglob
+          files=()
+          for f in *; do
+            if [[ -f "$f" && "$f" != checksums.txt ]]; then
+              files+=("$f")
+            fi
+          done
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::no release artifacts were downloaded into dist/" >&2
+            exit 1
+          fi
+          sha256sum -- "${files[@]}" > checksums.txt
+          cat checksums.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
