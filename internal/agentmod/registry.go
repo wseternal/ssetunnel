@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 )
@@ -309,6 +310,26 @@ func (r *Registry) Reload() error {
 	r.desired = desired
 	r.mu.Unlock()
 	return nil
+}
+
+// InstalledModuleIDs returns the module IDs recorded in dataDir. The function
+// reads packages.json only and never creates the directory, so shell
+// completion can call it on every keystroke without a side effect.
+func InstalledModuleIDs(dataDir string) []string {
+	data, err := os.ReadFile(filepath.Join(dataDir, "packages.json"))
+	if err != nil {
+		return nil
+	}
+	var pkgs map[string]*Package
+	if err := json.Unmarshal(data, &pkgs); err != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(pkgs))
+	for id := range pkgs {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // readPackagesFromDisk loads package metadata from disk into a new map.

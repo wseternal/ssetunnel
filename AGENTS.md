@@ -41,7 +41,7 @@ User (SSH, DB client, ...)
 ## Sub-Module Architecture & Directory Guides
 
 ### 1. [CLI Entry Points](cmd/ssetunnel/AGENTS.md)
-* **Responsibility**: Three binaries share the command layer (ADR-005). `cmd/server` runs the tunnel server only (single-command; installed services use `["run", …flags]` argv). `cmd/cli` runs client commands (`login`, `agent`, `connect`, `probe`, `module`, `console`, `ui`, `version`). `cmd/ssetunnel` is the frozen legacy wrapper preserving the full multi-command surface for installed services and SSH ProxyCommand. Server and agent support full OS service management (start/stop/restart/status/reload/uninstall); connect supports named daemon instances via `--name` (no reload). All binaries share the `ssetunnel-*` service namespace. Builtin agent-module binaries live under `cmd/modules/<name>/` beside their `openapi.yaml`; `task modules:install` builds them into `~/.ssetunnel/modules/<name>/`, which the agent scans at startup.
+* **Responsibility**: Three binaries share the command layer (ADR-005). `cmd/server` runs the tunnel server only (single-command; installed services use `["run", …flags]` argv). `cmd/cli` runs client commands (`login`, `agent`, `connect`, `probe`, `module`, `console`, `completion`, `ui`, `version`). `cmd/ssetunnel` is the frozen legacy wrapper preserving the full multi-command surface for installed services and SSH ProxyCommand. Server and agent support full OS service management (start/stop/restart/status/reload/uninstall); connect supports named daemon instances via `--name` (no reload). All binaries share the `ssetunnel-*` service namespace. Builtin agent-module binaries live under `cmd/modules/<name>/` beside their `openapi.yaml`; `task modules:install` builds them into `~/.ssetunnel/modules/<name>/`, which the agent scans at startup.
 * **Path**: `cmd/server/`, `cmd/cli/`, `cmd/ssetunnel/`, `cmd/modules/`
 
 ### 2. [Server](internal/server/AGENTS.md)
@@ -111,6 +111,10 @@ User (SSH, DB client, ...)
 ### 18. [Module API Policy](internal/moduleapi/AGENTS.md)
 * **Responsibility**: Pure request/response transformations shared by the three module surfaces — the console routes, the agent's loopback API, and the browser client's proxy. No I/O, no auth, no clients: method resolution (`POST` + `X-SSET-Method-Override: TRACE` → `TRACE`), escaped operation-path extraction, request sanitization, response header allowlist (no `cache-control`), correlation IDs, declared-asset lookup plus size/SHA-256 verification.
 * **Path**: `internal/moduleapi/`
+
+### 19. [Completion](internal/completion/AGENTS.md)
+* **Responsibility**: Shell completion for `cli` and `server` with no cobra dependency — a `Command`/`Flag` tree walk, the `__complete`/`__completeNoDesc` protocol, and bash/zsh/fish scripts. Specs live next to the commands they describe: `internal/command/completion.go` (server, shared service verbs) and `internal/clicommand/completion.go` (client). `cmd/ssetunnel` has no completion surface.
+* **Path**: `internal/completion/`
 
 ---
 

@@ -52,6 +52,21 @@ cli login --server https://tunnel.example.com
 cli ui
 ```
 
+**Shell completion** — `cli` and `server` print completion scripts for bash, zsh, and fish. The scripts complete subcommands, service actions, flag names, and installed module IDs.
+
+```bash
+eval "$(cli completion bash)"   # bash (bash 3.2 cannot source a process substitution)
+source <(cli completion zsh)    # zsh (run compinit first)
+cli completion fish | source    # fish
+```
+
+To keep the completion, write the script to a directory that your shell loads:
+
+```bash
+cli completion zsh > "${fpath[1]}/_cli"   # zsh autoload
+cli completion bash > ~/.cli.bash         # then source it from ~/.bashrc
+```
+
 ---
 
 ## In Action

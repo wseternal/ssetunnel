@@ -6,6 +6,7 @@ Server workflow plus shared CLI infrastructure used by all three entry points (`
 
 - `command.go` — `RunServer` (flags, listeners, metrics/auto-tuner, auth store, console wiring, object store), usage texts, deprecated-flag shims (`AcceptDeprecatedBaseFlag`, `WarnDeprecatedBase`), `IsEmbeddedPostgres`.
 - `service.go` — OS service management via `kardianos/service`: `ServiceActions`, `DispatchServiceAction` (multi-command binaries), `DispatchServiceActionBare` (single-command binaries), `RunFnBuilder`, argv construction, saved-args persistence, `ExtractFlag`/`StripFlag`/`StripRetiredBase`.
+- `completion.go` — `ServerCompletionSpec` (flag and action tree for the `server` binary) and `ActionNodes` (the service verb nodes that `cli` reuses).
 - `version.go`, `sighup_unix.go`, `sighup_windows.go` — build version string and SIGHUP placeholder handler.
 
 ## Service Argv Contract
@@ -28,3 +29,4 @@ The OS service manager invokes `binary <Arguments...>`.
 * `flag.Parse` stops at the first non-flag token: any argv prefix a binary does not dispatch itself silently drops every flag. Keep the argv contract above in sync with each entry point's dispatch.
 * `--object-store-dir` defaults to empty. Build the backend before any listener and outside the auth/PostgreSQL block. Close the root on every return path.
 * A bare `server run --help` reaches service dispatch and starts the service. Use `server --help` for flag help.
+* When you add or remove a `RunServer` flag, update `serverFlags` in `completion.go`. Deprecated flags (`--base`, `--totp-secret`) stay out of the completion tree on purpose.

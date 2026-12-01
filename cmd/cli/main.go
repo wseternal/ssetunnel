@@ -13,6 +13,7 @@ import (
 
 	"github.com/wseternal/ssetunnel/internal/clicommand"
 	"github.com/wseternal/ssetunnel/internal/command"
+	"github.com/wseternal/ssetunnel/internal/completion"
 )
 
 // Version is the application version. Set at build time via -ldflags.
@@ -37,6 +38,13 @@ func main() {
 	defer stop()
 	var err error
 	switch os.Args[1] {
+	case "completion", "__complete", "__completeNoDesc":
+		// The shell hooks call the hidden commands. Dispatch them before
+		// flag parsing so a candidate word is never read as a flag.
+		if code := completion.Main(clicommand.CompletionSpec(), os.Args[1], os.Args[2:]); code != 0 {
+			os.Exit(code)
+		}
+		return
 	case "login":
 		err = clicommand.RunLogin(ctx, os.Args[2:])
 	case "agent":
