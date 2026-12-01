@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.1](https://github.com/wseternal/ssetunnel/compare/v1.16.0...v1.16.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **console:** serve the bare console prefix instead of redirecting ([#107](https://github.com/wseternal/ssetunnel/issues/107)) ([1791d39](https://github.com/wseternal/ssetunnel/commit/1791d397c78991641359feed19e8d01927c7f71c))
+
 ## [1.16.0](https://github.com/wseternal/ssetunnel/compare/v1.15.0...v1.16.0) (2026-12-01)
 
 
