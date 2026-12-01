@@ -57,6 +57,8 @@ commands:
   module    manage agent modules (install, start, stop, restart, status, remove, list)
   console   list agents and modules, inspect schema and OpenAPI, and call module operations
   ui        serve the client UI on a secured loopback URL
+  completion
+            print a shell completion script (bash, zsh, fish)
   version   print the build version and git revision
 `
 
@@ -80,7 +82,7 @@ func WarnDeprecatedBase(prefix, base string) {
 func RunServer(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "usage: server [flags]\n  or: server <action> [flags]\n\nactions: run, start, stop, restart, status, reload, uninstall, version\n\nflags:\n")
+		fmt.Fprintf(fs.Output(), "usage: server [flags]\n  or: server <action> [flags]\n\nactions: run, start, stop, restart, status, reload, uninstall, version\n         completion <bash|zsh|fish>  print a shell completion script\n\nflags:\n")
 		fs.PrintDefaults()
 	}
 	listen := fs.String("listen", ":8080", "HTTP listen address for tunnel endpoints")

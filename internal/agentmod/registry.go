@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 )
@@ -311,6 +312,28 @@ func (r *Registry) Reload() error {
 	return nil
 }
 
+// InstalledModuleIDs returns the module IDs recorded in dataDir. The function
+// reads packages.json only and never creates the directory, so shell
+// completion can call it on every keystroke without a side effect.
+func InstalledModuleIDs(dataDir string) []string {
+	data, err := os.ReadFile(filepath.Join(dataDir, packagesFileName))
+	if err != nil {
+		return nil
+	}
+	// Only the IDs are needed here. Keep the values raw so an OpenAPI payload
+	// is never decoded on a TAB.
+	var pkgs map[string]json.RawMessage
+	if err := json.Unmarshal(data, &pkgs); err != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(pkgs))
+	for id := range pkgs {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
 // readPackagesFromDisk loads package metadata from disk into a new map.
 // Does not mutate r.packages.
 func (r *Registry) readPackagesFromDisk() (map[string]*Package, error) {
@@ -351,9 +374,12 @@ func (r *Registry) readDesiredStateFromDisk() (map[string]DesiredState, error) {
 	return desired, nil
 }
 
+// packagesFileName is the persistence file for installed module packages.
+const packagesFileName = "packages.json"
+
 // packagesPath returns the path to the packages persistence file.
 func (r *Registry) packagesPath() string {
-	return filepath.Join(r.dataDir, "packages.json")
+	return filepath.Join(r.dataDir, packagesFileName)
 }
 
 // loadPackages loads installed package metadata from disk.

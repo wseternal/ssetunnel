@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/wseternal/ssetunnel/internal/command"
+	"github.com/wseternal/ssetunnel/internal/completion"
 )
 
 // Version is the application version. Set at build time via -ldflags.
@@ -33,11 +34,22 @@ func main() {
 	if len(args) >= 2 && args[0] == "server" && args[1] == "run" {
 		args = args[2:]
 	}
+	if len(args) > 0 {
+		// The shell hooks call the hidden completion commands. Dispatch them
+		// before flag parsing so a candidate word is never read as a flag.
+		if code, handled := completion.Main(command.ServerCompletionSpec(), args[0], args[1:]); handled {
+			if code != 0 {
+				os.Exit(code)
+			}
+			return
+		}
+	}
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "usage: server [flags]")
 		fmt.Fprintln(os.Stderr, "  or: server <action> [flags]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "actions: run, start, stop, restart, status, reload, uninstall, version")
+		fmt.Fprintln(os.Stderr, "         completion <bash|zsh|fish>  print a shell completion script")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Run 'server --help' for the full flag list.")
 		os.Exit(2)
