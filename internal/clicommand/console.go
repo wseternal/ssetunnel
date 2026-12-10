@@ -345,8 +345,8 @@ func consoleCall(ctx context.Context, args []string) error {
 
 // consoleDefaultAgent shows or stores the agent a console command routes to
 // when it omits an agent ID. The preference lives on the saved session entry,
-// so it is per server. Setting it needs no console request and no connected
-// agent.
+// so it is per server. It reads and writes the session file only: no token is
+// resolved, so an expired session or an unreachable console cannot block it.
 func consoleDefaultAgent(args []string) error {
 	fs := consoleFlagSet("console default-agent")
 	server := fs.String("server", "", consoleServerHelp)
@@ -365,42 +365,37 @@ func consoleDefaultAgent(args []string) error {
 		return errors.New("pass an agent ID or --unset, not both")
 	}
 
-	client, err := clientapp.NewConsoleClient(*server)
-	if err != nil {
-		return err
-	}
 	if len(pos) == 0 && !*unset {
-		printConsoleDefaultAgent(client)
+		sessionURL, agentID, err := clientapp.ConsoleDefaultAgent(*server)
+		if err != nil {
+			return err
+		}
+		if agentID == "" {
+			fmt.Fprintf(os.Stderr, "no default agent set for %s\n", sessionURL)
+			return nil
+		}
+		fmt.Println(agentID)
 		return nil
 	}
 
 	agentID := ""
 	if len(pos) == 1 {
+		var err error
 		agentID, err = consoleAgentID(pos[0])
 		if err != nil {
 			return err
 		}
 	}
-	if err := client.SetDefaultAgent(agentID); err != nil {
+	sessionURL, err := clientapp.SetConsoleDefaultAgent(*server, agentID)
+	if err != nil {
 		return err
 	}
 	if agentID == "" {
-		log.Printf("default agent cleared for %s", client.SessionServer())
+		fmt.Fprintf(os.Stderr, "default agent cleared for %s\n", sessionURL)
 	} else {
-		log.Printf("default agent set to %q for %s", agentID, client.SessionServer())
+		fmt.Fprintf(os.Stderr, "default agent set to %q for %s\n", agentID, sessionURL)
 	}
 	return nil
-}
-
-// printConsoleDefaultAgent prints the stored agent, or says that none is set.
-// The value alone goes to stdout so a script can read it; the empty case writes
-// to stderr and leaves stdout empty.
-func printConsoleDefaultAgent(client *clientapp.ConsoleClient) {
-	if agentID := client.DefaultAgent(); agentID != "" {
-		fmt.Println(agentID)
-		return
-	}
-	fmt.Fprintf(os.Stderr, "no default agent set for %s\n", client.SessionServer())
 }
 
 // consoleAgentID validates an agent ID given on the command line. Surrounding

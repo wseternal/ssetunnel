@@ -50,12 +50,9 @@ var consoleHTTPClient = &http.Client{
 // ConsoleClient reads the console module surface with a saved user session.
 // It is the client counterpart of internal/consoleserver/module_routes.go.
 type ConsoleClient struct {
-	baseURL string
-	token   string
-	http    *http.Client
-	// sessionURL is the session identity this client reads and writes local
-	// preferences on. It is the stored tunnel URL, not the console base.
-	sessionURL   string
+	baseURL      string
+	token        string
+	http         *http.Client
 	defaultAgent string
 }
 
@@ -167,28 +164,61 @@ func NewConsoleClient(serverURL string) (*ConsoleClient, error) {
 		baseURL:      base,
 		token:        info.Token,
 		http:         consoleHTTPClient,
-		sessionURL:   info.URL,
 		defaultAgent: info.DefaultAgent,
 	}, nil
 }
-
-// SessionServer returns the session identity the client reads and writes local
-// preferences on, for messages that must name the server.
-func (c *ConsoleClient) SessionServer() string { return c.sessionURL }
 
 // DefaultAgent returns the agent this session routes console commands to when
 // they omit an agent ID. It is empty when no preference is stored.
 func (c *ConsoleClient) DefaultAgent() string { return c.defaultAgent }
 
-// SetDefaultAgent stores the default agent on the session entry. An empty
-// agentID clears it. The preference is local: no console request is made, and
-// the agent does not need to be connected.
-func (c *ConsoleClient) SetDefaultAgent(agentID string) error {
-	if err := auth.SetDefaultAgent(c.sessionURL, agentID); err != nil {
-		return err
+// ConsoleDefaultAgent returns the session URL and the stored default console
+// agent for the session selected by serverURL. It reads the session file only:
+// no token is resolved and no refresh can run, so an expired session or an
+// unreachable console still answers.
+func ConsoleDefaultAgent(serverURL string) (sessionURL, agentID string, err error) {
+	entry, err := localSessionEntry(serverURL)
+	if err != nil {
+		return "", "", err
 	}
-	c.defaultAgent = agentID
-	return nil
+	return entry.ServerURL, entry.DefaultAgent, nil
+}
+
+// SetConsoleDefaultAgent stores the default console agent for the session
+// selected by serverURL and returns that session URL. An empty agentID clears
+// the preference. It reads and writes the session file only.
+func SetConsoleDefaultAgent(serverURL, agentID string) (string, error) {
+	entry, err := localSessionEntry(serverURL)
+	if err != nil {
+		return "", err
+	}
+	if err := auth.SetDefaultConsoleAgent(entry.ServerURL, agentID); err != nil {
+		return "", err
+	}
+	return entry.ServerURL, nil
+}
+
+// localSessionEntry selects a saved session without resolving a token. --server
+// is validated as a console base so a typo cannot address an unrelated host, but
+// no request is made and no refresh can run.
+func localSessionEntry(serverURL string) (*auth.SessionEntry, error) {
+	serverURL = strings.TrimRight(serverURL, "/")
+	if serverURL != "" {
+		if err := validateConsoleBaseURL(serverURL); err != nil {
+			return nil, err
+		}
+	}
+	entry, err := auth.LoadSessionEntry(serverURL)
+	if err != nil {
+		return nil, fmt.Errorf("load saved session: %w", err)
+	}
+	if entry == nil {
+		if serverURL == "" {
+			return nil, errors.New("no saved session found; run login first")
+		}
+		return nil, fmt.Errorf("no saved session for %q; run login first", serverURL)
+	}
+	return entry, nil
 }
 
 // validateConsoleBaseURL checks the console base before a request or a log.

@@ -248,11 +248,12 @@ func UpdateSessionToken(serverURL, newToken string, expiresAt time.Time) error {
 	return saveSessionFile(sf)
 }
 
-// SetDefaultAgent stores the console default agent for the session matching
-// serverURL. An empty agentID clears the preference. The preference lives on the
-// session entry, so it needs a saved session: a host with no entry keeps no
-// routing preference.
-func SetDefaultAgent(serverURL, agentID string) error {
+// SetDefaultConsoleAgent stores the console default agent for the session
+// matching serverURL. An empty agentID clears the preference. The preference
+// lives on the session entry, so it needs a saved session: a host with no entry
+// keeps no routing preference. This is a local user preference; the agent-config
+// default row (Store.GetDefaultAgentConfig) is unrelated.
+func SetDefaultConsoleAgent(serverURL, agentID string) error {
 	sf, err := loadSessionFile()
 	if err != nil {
 		return fmt.Errorf("load session file: %w", err)
@@ -260,7 +261,7 @@ func SetDefaultAgent(serverURL, agentID string) error {
 	key := sessionKey(serverURL)
 	entry, ok := sf.Sessions[key]
 	if !ok {
-		return fmt.Errorf("no saved session for %q (key=%q); run login first", serverURL, key)
+		return fmt.Errorf("no saved session for %q; run login first", serverURL)
 	}
 	entry.DefaultAgent = agentID
 	sf.Sessions[key] = entry
@@ -268,7 +269,8 @@ func SetDefaultAgent(serverURL, agentID string) error {
 }
 
 // LoadSessionEntry reads the full session entry for the given server URL.
-// Returns nil when no matching entry exists.
+// Returns nil when no matching entry exists. A legacy entry without a stored
+// ServerURL is reported with its map key, matching ListAllSessions.
 func LoadSessionEntry(serverURL string) (*SessionEntry, error) {
 	sf, err := loadSessionFile()
 	if err != nil {
@@ -277,6 +279,9 @@ func LoadSessionEntry(serverURL string) (*SessionEntry, error) {
 	if serverURL != "" {
 		key := sessionKey(serverURL)
 		if entry, ok := sf.Sessions[key]; ok {
+			if entry.ServerURL == "" {
+				entry.ServerURL = key
+			}
 			return &entry, nil
 		}
 		return nil, nil
@@ -289,6 +294,9 @@ func LoadSessionEntry(serverURL string) (*SessionEntry, error) {
 	sort.Strings(keys)
 	if len(keys) > 0 {
 		entry := sf.Sessions[keys[0]]
+		if entry.ServerURL == "" {
+			entry.ServerURL = keys[0]
+		}
 		return &entry, nil
 	}
 	return nil, nil
