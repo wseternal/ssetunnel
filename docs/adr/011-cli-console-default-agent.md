@@ -32,7 +32,7 @@ The session file already stores per-server credentials in `~/.ssetunnel/session`
 
 Each inferred choice is announced on stderr, including the new default step, so a script can always see which agent it reached. Inference still costs one `connected-agents` request; the default step costs none.
 
-### 3. Add one subcommand that never touches the network
+### 3. Add one subcommand that reads only the session file
 
 ```
 cli console default-agent [<agent-id>] [--server <url>] [--unset]
@@ -43,13 +43,14 @@ cli console default-agent [<agent-id>] [--server <url>] [--unset]
 - `--unset` clears it.
 - A positional together with `--unset`, or more than one positional, is a usage error.
 - The ID is trimmed, then refused if empty or if it contains control characters. A stray leading or trailing space would never match, and a control character has no place in a console route. Inner spaces are allowed because an agent may legitimately carry them.
+- The command goes through `clientapp.ConsoleDefaultAgent` / `SetConsoleDefaultAgent`, which read and write `~/.ssetunnel/session` and resolve no token. An expired session, a failed refresh, or an unreachable console cannot block showing, setting, or clearing the preference. `--server` is still validated as a console base and selects the entry by hostname.
 
 The preference applies to every agent-optional console subcommand, not to `list-agents`.
 
 ### 4. Keep transport and presentation apart
 
-- `internal/auth` owns the file format and the write.
-- `internal/clientapp` exposes the preference on the resolved session (`SessionInfo.DefaultAgent`, `ConsoleClient.DefaultAgent` / `SetDefaultAgent` / `SessionServer`). The value is read from the single entry load that already supplies username and role, so no extra file read is added.
+- `internal/auth` owns the file format (`SetDefaultConsoleAgent`). The name distinguishes it from `Store.GetDefaultAgentConfig`, the unrelated agent-config default row.
+- `internal/clientapp` owns session selection for the preference (`ConsoleDefaultAgent` / `SetConsoleDefaultAgent`) and exposes it on the resolved session for routing (`SessionInfo.DefaultAgent`, `ConsoleClient.DefaultAgent`). Routing reads the entry `resolveSession` already loads, so no extra file read is added.
 - `internal/clicommand` owns flags, positional parsing, validation, and output.
 
 `cmd/ssetunnel` does not expose `console` and does not change. No server endpoint, migration, or configuration key is added.
@@ -82,14 +83,16 @@ Rejected. Setting the preference would then need a reachable console and a conne
 
 ## Consequences
 
-- A user with several connected agents can omit the ID and still get deterministic routing; the choice is visible on stderr and inspectable offline.
+- A user with several connected agents can omit the ID and still get deterministic routing; the choice is visible on stderr and inspectable without a reachable console.
 - The session file gains one optional field. Old binaries ignore it, so rollback is binary-only.
 - Commands for a host with no saved session cannot store a preference; `default-agent` reports the missing session instead of inventing one.
 - A stale default now wins over a newly connected single agent. The stderr line names it, `default-agent` shows it, and `--unset` clears it.
 - Session writes remain unlocked read-modify-write, as every existing session mutation is. Two concurrent CLI writes on the same host can lose one field; this feature follows the existing risk instead of widening it.
+- The routing path still resolves a session first, so it can refresh a near-expiry token. The show/set path does not: it reads or writes the entry and exits.
 - Unit tests cover persistence across re-login and token refresh, clearing, the missing-session error, and ID validation. A manual round-trip against a temporary home verified show, set, unset, and the resolution log without a live console.
 
 ## Evidence
 
 - `go build ./...`, `go vet ./...`, and `go test ./internal/auth/... ./internal/clientapp/... ./internal/clicommand/...` pass. `gofmt` reports no change in the new code; one pre-existing comment alignment in `session_file_test.go` is left untouched.
 - Manual run: show printed nothing on stdout with a stderr note before set; set wrote `default_agent` into the session file; show printed the ID alone; `list-modules` logged the default agent before failing on an unreachable console; `--unset` cleared it.
+- Manual run with an expired token and no reachable console: show, set, and clear all succeeded. A routing command still fails on the expired token, which is the documented behaviour for the request path.

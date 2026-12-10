@@ -97,7 +97,7 @@ Multi-server session storage at `~/.ssetunnel/session` (JSON format):
 SaveSession(serverURL, token, username, role, consoleURL string, expiresAt time.Time) → writes JSON
 LoadSession(serverURL) → (token, resolvedServer, consoleURL string, expiresAt time.Time, err)
 UpdateSessionToken(serverURL, newToken string, expiresAt time.Time) → updates token+expiry only
-SetDefaultAgent(serverURL, agentID string) → stores or clears the console routing preference
+SetDefaultConsoleAgent(serverURL, agentID string) → stores or clears the console routing preference
 SessionServers() → ([]string, error)
 ```
 
