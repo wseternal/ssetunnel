@@ -370,7 +370,8 @@ func consoleDefaultAgent(args []string) error {
 		return err
 	}
 	if len(pos) == 0 && !*unset {
-		return printConsoleDefaultAgent(client)
+		printConsoleDefaultAgent(client)
+		return nil
 	}
 
 	agentID := ""
@@ -394,13 +395,12 @@ func consoleDefaultAgent(args []string) error {
 // printConsoleDefaultAgent prints the stored agent, or says that none is set.
 // The value alone goes to stdout so a script can read it; the empty case writes
 // to stderr and leaves stdout empty.
-func printConsoleDefaultAgent(client *clientapp.ConsoleClient) error {
+func printConsoleDefaultAgent(client *clientapp.ConsoleClient) {
 	if agentID := client.DefaultAgent(); agentID != "" {
 		fmt.Println(agentID)
-		return nil
+		return
 	}
 	fmt.Fprintf(os.Stderr, "no default agent set for %s\n", client.SessionServer())
-	return nil
 }
 
 // consoleAgentID validates an agent ID given on the command line. Surrounding
