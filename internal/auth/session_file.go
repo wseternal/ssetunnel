@@ -20,6 +20,9 @@ type SessionEntry struct {
 	ExpiresAt  string `json:"expires_at,omitempty"`  // RFC 3339
 	ConsoleURL string `json:"console_url,omitempty"` // console API base URL for token refresh
 	ServerURL  string `json:"server_url,omitempty"`  // full tunnel server URL (preserved for agents)
+	// DefaultAgent is the agent a console command routes to when it omits the
+	// agent ID. It is a local routing preference, never sent to the console.
+	DefaultAgent string `json:"default_agent,omitempty"`
 }
 
 // sessionFile is the on-disk format for ~/.ssetunnel/session.
@@ -153,17 +156,21 @@ func SaveSession(serverURL, token, username, role, consoleURL string, expiresAt 
 	// Strip userinfo (passwords) from URLs before persisting.
 	serverURL = stripURLUserinfo(serverURL)
 	consoleURL = stripURLUserinfo(consoleURL)
+	key := sessionKey(serverURL)
 	entry := SessionEntry{
 		Token:      token,
 		Username:   username,
 		Role:       role,
 		ConsoleURL: consoleURL,
 		ServerURL:  serverURL,
+		// A re-login replaces the credential metadata but keeps the console
+		// routing preference; it is local state, not credential state.
+		DefaultAgent: sf.Sessions[key].DefaultAgent,
 	}
 	if !expiresAt.IsZero() {
 		entry.ExpiresAt = expiresAt.Format(time.RFC3339)
 	}
-	sf.Sessions[sessionKey(serverURL)] = entry
+	sf.Sessions[key] = entry
 	return saveSessionFile(sf)
 }
 
@@ -237,6 +244,25 @@ func UpdateSessionToken(serverURL, newToken string, expiresAt time.Time) error {
 	if serverURL != entry.ServerURL {
 		entry.ServerURL = serverURL
 	}
+	sf.Sessions[key] = entry
+	return saveSessionFile(sf)
+}
+
+// SetDefaultAgent stores the console default agent for the session matching
+// serverURL. An empty agentID clears the preference. The preference lives on the
+// session entry, so it needs a saved session: a host with no entry keeps no
+// routing preference.
+func SetDefaultAgent(serverURL, agentID string) error {
+	sf, err := loadSessionFile()
+	if err != nil {
+		return fmt.Errorf("load session file: %w", err)
+	}
+	key := sessionKey(serverURL)
+	entry, ok := sf.Sessions[key]
+	if !ok {
+		return fmt.Errorf("no saved session for %q (key=%q); run login first", serverURL, key)
+	}
+	entry.DefaultAgent = agentID
 	sf.Sessions[key] = entry
 	return saveSessionFile(sf)
 }

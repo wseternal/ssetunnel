@@ -53,6 +53,10 @@ type ConsoleClient struct {
 	baseURL string
 	token   string
 	http    *http.Client
+	// sessionURL is the session identity this client reads and writes local
+	// preferences on. It is the stored tunnel URL, not the console base.
+	sessionURL   string
+	defaultAgent string
 }
 
 // ConsoleAgent is one live agent row from the console.
@@ -159,7 +163,32 @@ func NewConsoleClient(serverURL string) (*ConsoleClient, error) {
 		log.Printf("no saved token for %s; the request is unauthenticated", consoleURL)
 	}
 
-	return &ConsoleClient{baseURL: base, token: info.Token, http: consoleHTTPClient}, nil
+	return &ConsoleClient{
+		baseURL:      base,
+		token:        info.Token,
+		http:         consoleHTTPClient,
+		sessionURL:   info.URL,
+		defaultAgent: info.DefaultAgent,
+	}, nil
+}
+
+// SessionServer returns the session identity the client reads and writes local
+// preferences on, for messages that must name the server.
+func (c *ConsoleClient) SessionServer() string { return c.sessionURL }
+
+// DefaultAgent returns the agent this session routes console commands to when
+// they omit an agent ID. It is empty when no preference is stored.
+func (c *ConsoleClient) DefaultAgent() string { return c.defaultAgent }
+
+// SetDefaultAgent stores the default agent on the session entry. An empty
+// agentID clears it. The preference is local: no console request is made, and
+// the agent does not need to be connected.
+func (c *ConsoleClient) SetDefaultAgent(agentID string) error {
+	if err := auth.SetDefaultAgent(c.sessionURL, agentID); err != nil {
+		return err
+	}
+	c.defaultAgent = agentID
+	return nil
 }
 
 // validateConsoleBaseURL checks the console base before a request or a log.

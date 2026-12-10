@@ -28,6 +28,8 @@ type SessionInfo struct {
 	ExpiresAt  time.Time
 	Username   string
 	Role       string
+	// DefaultAgent is the console routing preference stored on the entry.
+	DefaultAgent string
 }
 
 // ResolveSession resolves the server URL and session token.
@@ -108,20 +110,22 @@ func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) 
 		}
 	}
 
-	// Load username and role from the session entry.
-	var username, role string
+	// Load username, role, and the console routing preference from the session entry.
+	var username, role, defaultAgent string
 	if entry, entryErr := auth.LoadSessionEntry(serverURL); entryErr == nil && entry != nil {
 		username = entry.Username
 		role = entry.Role
+		defaultAgent = entry.DefaultAgent
 	}
 
 	return &SessionInfo{
-		URL:        url,
-		Token:      token,
-		ConsoleURL: consoleURL,
-		ExpiresAt:  expiresAt,
-		Username:   username,
-		Role:       role,
+		URL:          url,
+		Token:        token,
+		ConsoleURL:   consoleURL,
+		ExpiresAt:    expiresAt,
+		Username:     username,
+		Role:         role,
+		DefaultAgent: defaultAgent,
 	}, nil
 }
 

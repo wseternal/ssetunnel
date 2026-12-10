@@ -97,10 +97,11 @@ Multi-server session storage at `~/.ssetunnel/session` (JSON format):
 SaveSession(serverURL, token, username, role, consoleURL string, expiresAt time.Time) → writes JSON
 LoadSession(serverURL) → (token, resolvedServer, consoleURL string, expiresAt time.Time, err)
 UpdateSessionToken(serverURL, newToken string, expiresAt time.Time) → updates token+expiry only
+SetDefaultAgent(serverURL, agentID string) → stores or clears the console routing preference
 SessionServers() → ([]string, error)
 ```
 
-Session entries include `expires_at` (RFC 3339) and `console_url` fields (both `omitempty` for backward compatibility). `UpdateSessionToken` preserves all other fields when rotating tokens.
+Session entries include `expires_at` (RFC 3339), `console_url`, and `default_agent` fields (all `omitempty` for backward compatibility). `UpdateSessionToken` preserves all other fields when rotating tokens, and `SaveSession` preserves `default_agent` so a re-login does not drop the console routing preference.
 
 Legacy plain-text format is detected and discarded with a warning; users must re-run `ssetunnel login`.
 

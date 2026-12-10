@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"unicode"
 
 	"github.com/wseternal/ssetunnel/internal/clientapp"
 )
@@ -36,11 +37,13 @@ subcommands:
   schema [<agent-id>] <module-id>   print operation schemas for a module
   openapi [<agent-id>] <module-id>  print the module OpenAPI document
   call [<agent-id>] <module-id>     invoke a module operation
+  default-agent [<agent-id>]        show or set the default agent
 
-The agent ID is optional when exactly one agent is connected.
+The agent ID is optional: the command uses the default agent from
+'%s console default-agent', then the only connected agent.
 By default, commands use the saved login session. Run '%s login' first.
 --server selects another console base. An auth-disabled server needs no token.
-`, BinaryName, BinaryName)
+`, BinaryName, BinaryName, BinaryName)
 }
 
 // RunConsole reads the live console module surface with the saved session.
@@ -67,6 +70,8 @@ func RunConsole(ctx context.Context, args []string) error {
 		return consoleError(consoleOpenAPI(ctx, args[1:]))
 	case "call":
 		return consoleError(consoleCall(ctx, args[1:]))
+	case "default-agent":
+		return consoleError(consoleDefaultAgent(args[1:]))
 	default:
 		return fmt.Errorf("unknown console subcommand %q\n\n%s", args[0], consoleUsage())
 	}
@@ -338,6 +343,82 @@ func consoleCall(ctx context.Context, args []string) error {
 	return nil
 }
 
+// consoleDefaultAgent shows or stores the agent a console command routes to
+// when it omits an agent ID. The preference lives on the saved session entry,
+// so it is per server. Setting it needs no console request and no connected
+// agent.
+func consoleDefaultAgent(args []string) error {
+	fs := consoleFlagSet("console default-agent")
+	server := fs.String("server", "", consoleServerHelp)
+	unset := fs.Bool("unset", false, "clear the default agent")
+
+	flags, pos := splitConsoleArgs(args, map[string]bool{"server": true})
+	if help, err := parseConsoleFlags(fs, flags); err != nil {
+		return err
+	} else if help {
+		return nil
+	}
+	if len(pos) > 1 {
+		return fmt.Errorf("usage: %s console default-agent [<agent-id>] [--unset]", BinaryName)
+	}
+	if len(pos) == 1 && *unset {
+		return errors.New("pass an agent ID or --unset, not both")
+	}
+
+	client, err := clientapp.NewConsoleClient(*server)
+	if err != nil {
+		return err
+	}
+	if len(pos) == 0 && !*unset {
+		return printConsoleDefaultAgent(client)
+	}
+
+	agentID := ""
+	if len(pos) == 1 {
+		agentID, err = consoleAgentID(pos[0])
+		if err != nil {
+			return err
+		}
+	}
+	if err := client.SetDefaultAgent(agentID); err != nil {
+		return err
+	}
+	if agentID == "" {
+		log.Printf("default agent cleared for %s", client.SessionServer())
+	} else {
+		log.Printf("default agent set to %q for %s", agentID, client.SessionServer())
+	}
+	return nil
+}
+
+// printConsoleDefaultAgent prints the stored agent, or says that none is set.
+// The value alone goes to stdout so a script can read it; the empty case writes
+// to stderr and leaves stdout empty.
+func printConsoleDefaultAgent(client *clientapp.ConsoleClient) error {
+	if agentID := client.DefaultAgent(); agentID != "" {
+		fmt.Println(agentID)
+		return nil
+	}
+	fmt.Fprintf(os.Stderr, "no default agent set for %s\n", client.SessionServer())
+	return nil
+}
+
+// consoleAgentID validates an agent ID given on the command line. The console
+// matches IDs exactly, so whitespace and control characters are refused instead
+// of stored as a value that can never match.
+func consoleAgentID(raw string) (string, error) {
+	agentID := strings.TrimSpace(raw)
+	if agentID == "" {
+		return "", errors.New("an agent ID must not be empty")
+	}
+	if strings.ContainsFunc(agentID, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}) {
+		return "", fmt.Errorf("agent ID %q must not contain whitespace or control characters", agentID)
+	}
+	return agentID, nil
+}
+
 // consoleModuleTarget splits the optional agent ID and the module ID.
 func consoleModuleTarget(pos []string) (agentID, moduleID string, err error) {
 	switch len(pos) {
@@ -350,12 +431,16 @@ func consoleModuleTarget(pos []string) (agentID, moduleID string, err error) {
 	}
 }
 
-// resolveConsoleAgent returns the explicit agent ID, or the only connected
-// agent. The inferred ID is printed to stderr so a script never guesses which
-// agent it reached.
+// resolveConsoleAgent returns the explicit agent ID, the stored default agent,
+// or the only connected agent. The inferred ID is printed to stderr so a script
+// never guesses which agent it reached.
 func resolveConsoleAgent(ctx context.Context, client *clientapp.ConsoleClient, explicit string) (string, error) {
 	if explicit != "" {
 		return explicit, nil
+	}
+	if agentID := client.DefaultAgent(); agentID != "" {
+		log.Printf("using default agent %q (set by %s console default-agent)", agentID, BinaryName)
+		return agentID, nil
 	}
 	agents, err := client.ListAgents(ctx)
 	if err != nil {

@@ -155,6 +155,14 @@ func consoleCompletion() *completion.Command {
 				},
 			},
 			{Name: "help", Help: "print console usage"},
+			{
+				Name: "default-agent",
+				Help: "show or set the default agent",
+				Flags: []completion.Flag{
+					server,
+					{Name: "unset", Help: "clear the default agent"},
+				},
+			},
 		},
 	}
 }
