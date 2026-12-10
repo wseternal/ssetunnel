@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.0](https://github.com/wseternal/ssetunnel/compare/v1.16.0...v1.17.0) (2026-12-10)
+
+
+### Features
+
+* **console:** store a default agent for CLI console commands ([#109](https://github.com/wseternal/ssetunnel/issues/109)) ([e466e00](https://github.com/wseternal/ssetunnel/commit/e466e006e7bc6198359b020c5f0efe6b16410bbf))
+
+
+### Bug Fixes
+
+* **console:** serve the bare console prefix instead of redirecting ([#107](https://github.com/wseternal/ssetunnel/issues/107)) ([1791d39](https://github.com/wseternal/ssetunnel/commit/1791d397c78991641359feed19e8d01927c7f71c))
+
 ## [1.16.0](https://github.com/wseternal/ssetunnel/compare/v1.15.0...v1.16.0) (2026-12-01)
 
 
