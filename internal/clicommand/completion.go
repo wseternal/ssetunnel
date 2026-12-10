@@ -154,6 +154,14 @@ func consoleCompletion() *completion.Command {
 					{Name: "header", Help: "request header in \"Name: value\" form (repeatable)", TakesValue: true},
 				},
 			},
+			{
+				Name: "default-agent",
+				Help: "show or set the default agent",
+				Flags: []completion.Flag{
+					server,
+					{Name: "unset", Help: "clear the default agent"},
+				},
+			},
 			{Name: "help", Help: "print console usage"},
 		},
 	}

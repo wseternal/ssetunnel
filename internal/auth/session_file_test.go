@@ -412,3 +412,63 @@ func TestSessionServers_ReturnsFullURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestSetDefaultConsoleAgent(t *testing.T) {
+	cleanup := testSessionDir(t)
+	defer cleanup()
+
+	if err := SaveSession("http://server:8080", "tok", "user", "admin", "", time.Time{}); err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	if err := SetDefaultConsoleAgent("http://server:8080", "mydevbox"); err != nil {
+		t.Fatalf("SetDefaultConsoleAgent: %v", err)
+	}
+	entry, err := LoadSessionEntry("http://server:8080")
+	if err != nil {
+		t.Fatalf("LoadSessionEntry: %v", err)
+	}
+	if entry == nil || entry.DefaultAgent != "mydevbox" {
+		t.Fatalf("DefaultAgent = %+v, want %q", entry, "mydevbox")
+	}
+
+	// A re-login replaces credential metadata and keeps the local preference.
+	if err := SaveSession("https://server/console", "tok2", "user", "admin", "", time.Time{}); err != nil {
+		t.Fatalf("SaveSession re-login: %v", err)
+	}
+	if entry, err = LoadSessionEntry("http://server:8080"); err != nil {
+		t.Fatalf("LoadSessionEntry after re-login: %v", err)
+	}
+	if entry == nil || entry.DefaultAgent != "mydevbox" {
+		t.Fatalf("re-login lost DefaultAgent: %+v", entry)
+	}
+
+	// A token refresh keeps it too.
+	if err := UpdateSessionToken("http://server:8080", "tok3", time.Now()); err != nil {
+		t.Fatalf("UpdateSessionToken: %v", err)
+	}
+	if entry, err = LoadSessionEntry("http://server:8080"); err != nil {
+		t.Fatalf("LoadSessionEntry after refresh: %v", err)
+	}
+	if entry == nil || entry.DefaultAgent != "mydevbox" {
+		t.Fatalf("token refresh lost DefaultAgent: %+v", entry)
+	}
+
+	if err := SetDefaultConsoleAgent("http://server:8080", ""); err != nil {
+		t.Fatalf("SetDefaultConsoleAgent clear: %v", err)
+	}
+	if entry, err = LoadSessionEntry("http://server:8080"); err != nil {
+		t.Fatalf("LoadSessionEntry after clear: %v", err)
+	}
+	if entry == nil || entry.DefaultAgent != "" {
+		t.Fatalf("DefaultAgent not cleared: %+v", entry)
+	}
+}
+
+func TestSetDefaultConsoleAgent_NoSession(t *testing.T) {
+	cleanup := testSessionDir(t)
+	defer cleanup()
+
+	if err := SetDefaultConsoleAgent("http://other:8080", "mydevbox"); err == nil {
+		t.Fatal("SetDefaultConsoleAgent for a host with no session returned nil")
+	}
+}

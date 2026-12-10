@@ -54,3 +54,28 @@ func TestConsoleDisplayPath(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleAgentID(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{"mydevbox", "mydevbox", false},
+		{"  mydevbox  ", "mydevbox", false},
+		{"my devbox", "my devbox", false},
+		{"", "", true},
+		{"   ", "", true},
+		{"my\tdevbox", "", true},
+	}
+	for _, tt := range tests {
+		got, err := consoleAgentID(tt.in)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("consoleAgentID(%q) error = %v, wantErr %v", tt.in, err, tt.wantErr)
+			continue
+		}
+		if got != tt.want {
+			t.Errorf("consoleAgentID(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
