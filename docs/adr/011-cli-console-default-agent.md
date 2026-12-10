@@ -85,7 +85,7 @@ Rejected. Setting the preference would then need a reachable console and a conne
 
 - A user with several connected agents can omit the ID and still get deterministic routing; the choice is visible on stderr and inspectable without a reachable console.
 - The session file gains one optional field. Old binaries ignore it, so rollback is binary-only.
-- Commands for a host with no saved session cannot store a preference; `default-agent` reports the missing session instead of inventing one.
+- Commands for a host with no saved session cannot show or store a preference; `default-agent` reports the missing session instead of inventing one.
 - A stale default now wins over a newly connected single agent. The stderr line names it, `default-agent` shows it, and `--unset` clears it.
 - Session writes remain unlocked read-modify-write, as every existing session mutation is. Two concurrent CLI writes on the same host can lose one field; this feature follows the existing risk instead of widening it.
 - The routing path still resolves a session first, so it can refresh a near-expiry token. The show/set path does not: it reads or writes the entry and exits.

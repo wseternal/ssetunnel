@@ -421,7 +421,7 @@ func TestSetDefaultConsoleAgent(t *testing.T) {
 		t.Fatalf("SaveSession: %v", err)
 	}
 	if err := SetDefaultConsoleAgent("http://server:8080", "mydevbox"); err != nil {
-		t.Fatalf("SetDefaultAgent: %v", err)
+		t.Fatalf("SetDefaultConsoleAgent: %v", err)
 	}
 	entry, err := LoadSessionEntry("http://server:8080")
 	if err != nil {
@@ -454,7 +454,7 @@ func TestSetDefaultConsoleAgent(t *testing.T) {
 	}
 
 	if err := SetDefaultConsoleAgent("http://server:8080", ""); err != nil {
-		t.Fatalf("SetDefaultAgent clear: %v", err)
+		t.Fatalf("SetDefaultConsoleAgent clear: %v", err)
 	}
 	if entry, err = LoadSessionEntry("http://server:8080"); err != nil {
 		t.Fatalf("LoadSessionEntry after clear: %v", err)
@@ -469,6 +469,6 @@ func TestSetDefaultConsoleAgent_NoSession(t *testing.T) {
 	defer cleanup()
 
 	if err := SetDefaultConsoleAgent("http://other:8080", "mydevbox"); err == nil {
-		t.Fatal("SetDefaultAgent for a host with no session returned nil")
+		t.Fatal("SetDefaultConsoleAgent for a host with no session returned nil")
 	}
 }
