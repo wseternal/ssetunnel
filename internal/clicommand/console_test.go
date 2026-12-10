@@ -63,9 +63,9 @@ func TestConsoleAgentID(t *testing.T) {
 	}{
 		{"mydevbox", "mydevbox", false},
 		{"  mydevbox  ", "mydevbox", false},
+		{"my devbox", "my devbox", false},
 		{"", "", true},
 		{"   ", "", true},
-		{"my devbox", "", true},
 		{"my\tdevbox", "", true},
 	}
 	for _, tt := range tests {

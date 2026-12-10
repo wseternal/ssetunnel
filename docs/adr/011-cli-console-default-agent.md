@@ -42,7 +42,7 @@ cli console default-agent [<agent-id>] [--server <url>] [--unset]
 - One positional stores it and confirms on stderr.
 - `--unset` clears it.
 - A positional together with `--unset`, or more than one positional, is a usage error.
-- The ID is trimmed, then refused if empty or if it contains whitespace or control characters. The console matches IDs exactly, so storing an unmatchable value would fail later with a confusing 404.
+- The ID is trimmed, then refused if empty or if it contains control characters. A stray leading or trailing space would never match, and a control character has no place in a console route. Inner spaces are allowed because an agent may legitimately carry them.
 
 The preference applies to every agent-optional console subcommand, not to `list-agents`.
 

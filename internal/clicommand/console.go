@@ -403,18 +403,16 @@ func printConsoleDefaultAgent(client *clientapp.ConsoleClient) error {
 	return nil
 }
 
-// consoleAgentID validates an agent ID given on the command line. The console
-// matches IDs exactly, so whitespace and control characters are refused instead
-// of stored as a value that can never match.
+// consoleAgentID validates an agent ID given on the command line. Surrounding
+// whitespace is trimmed because the console matches IDs exactly; control
+// characters are refused, since no console route can carry them.
 func consoleAgentID(raw string) (string, error) {
 	agentID := strings.TrimSpace(raw)
 	if agentID == "" {
 		return "", errors.New("an agent ID must not be empty")
 	}
-	if strings.ContainsFunc(agentID, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r)
-	}) {
-		return "", fmt.Errorf("agent ID %q must not contain whitespace or control characters", agentID)
+	if strings.ContainsFunc(agentID, unicode.IsControl) {
+		return "", fmt.Errorf("agent ID %q must not contain control characters", agentID)
 	}
 	return agentID, nil
 }

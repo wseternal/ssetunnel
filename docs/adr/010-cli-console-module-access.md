@@ -62,6 +62,8 @@ The base is `<console-url>/api/v1`. A console behind a path prefix must include 
 - With no agent argument, the command uses the only connected agent. It prints the resolved ID to stderr, so a script never guesses which agent it reached.
 - Zero agents is an error with a connect hint. Two or more agents is an error that lists the candidate IDs. An explicit ID always wins.
 
+ADR-011 inserts a stored default agent between the explicit ID and the single-agent inference. The rest of this section stands.
+
 ### 5. Define the call grammar and output contract
 
 - `--method` and `--path` are one form. `--path` carries the query string and percent escapes unchanged.
