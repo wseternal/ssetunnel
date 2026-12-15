@@ -413,10 +413,12 @@ export default function App() {
   const desktopMouseMoveRef = useRef<number>(0); // throttle: last mouse_move timestamp
   const [desktopMetrics, setDesktopMetrics] = useState<MetricSnapshot | null>(null);
 
-  // Command palette state
+  // Command palette state. The meta-tap gesture flags are per panel: a shared
+  // pair let the shell and desktop keyup handlers reset each other's state, so
+  // Cmd+C (copy) was read as a bare Cmd tap and toggled a palette.
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const metaDownRef = useRef(false);
-  const metaOtherKeyRef = useRef(false); // true if a non-meta key was pressed during the current meta hold
+  const desktopMetaDownRef = useRef(false);
+  const desktopMetaOtherKeyRef = useRef(false); // non-meta key pressed during the current meta hold
   const paletteOpenRef = useRef(false);
 
   // Keep paletteOpenRef in sync so the keyboard handler can read
@@ -436,8 +438,10 @@ export default function App() {
   const [desktopMaxFps, setDesktopMaxFps] = useState<number>(1);
   const [desktopQueue, setDesktopQueue] = useState<number>(0);
 
-  // Shell command palette state
+  // Shell command palette state (own meta-tap gesture flags, see above)
   const [shellPaletteOpen, setShellPaletteOpen] = useState(false);
+  const shellMetaDownRef = useRef(false);
+  const shellMetaOtherKeyRef = useRef(false);
   const shellPaletteOpenRef = useRef(false);
   useEffect(() => { shellPaletteOpenRef.current = shellPaletteOpen; }, [shellPaletteOpen]);
 
@@ -467,7 +471,13 @@ export default function App() {
   const [desktopTooltip, setDesktopTooltip] = useState<string>('');
   const desktopTooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const authHeaders = (): Record<string, string> => sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
+  // Stable identity: this function feeds memoized callbacks whose identity the
+  // keyboard effects depend on. A per-render function made those effects
+  // re-register on every render, and their cleanup cleared the meta-tap flags
+  // mid-gesture — turning Cmd+C into a palette toggle.
+  const authHeaders = useCallback((): Record<string, string> => (
+    sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}
+  ), [sessionToken]);
 
   // Format an InputAck into a brief human-readable tooltip label.
   const formatInputAckLabel = (ack: { type?: string; detail?: string }): string => {
@@ -1172,7 +1182,8 @@ export default function App() {
       desktopTooltipTimerRef.current = null;
     }
     setPaletteOpen(false);
-    metaDownRef.current = false;
+    desktopMetaDownRef.current = false;
+    desktopMetaOtherKeyRef.current = false;
     setTextEditorOpen(false);
     setTextEditorContent('');
     setDesktopStreaming(false);
@@ -1518,9 +1529,9 @@ export default function App() {
       if (isMetaKey) {
         e.preventDefault();
         e.stopPropagation();
-        if (!metaDownRef.current) {
-          metaDownRef.current = true;
-          metaOtherKeyRef.current = false;
+        if (!desktopMetaDownRef.current) {
+          desktopMetaDownRef.current = true;
+          desktopMetaOtherKeyRef.current = false;
         }
         return;
       }
@@ -1544,22 +1555,27 @@ export default function App() {
       }
 
       // Meta held but palette closed: mark as non-tap, let handleDesktopKey send to remote.
-      if (metaDownRef.current) {
-        metaOtherKeyRef.current = true;
+      if (desktopMetaDownRef.current) {
+        desktopMetaOtherKeyRef.current = true;
       }
 
       handleDesktopKey(e, sid, abort.signal);
     };
 
     const keyUpHandler = (e: KeyboardEvent) => {
+      // Own only gestures started in this panel: a keyup for a meta keydown
+      // seen by the shell handler must not toggle the desktop palette, and
+      // vice versa.
+      const desktopTabIdx = isAdmin ? 5 : 4;
+      if (tabIndexRef.current !== desktopTabIdx) return;
       const isMac = navigator.platform.includes('Mac');
       if (e.key === 'Meta' || (e.key === 'Control' && !isMac)) {
         // Toggle palette on meta release only if no other key was pressed (tap gesture).
-        if (!metaOtherKeyRef.current) {
+        if (desktopMetaDownRef.current && !desktopMetaOtherKeyRef.current) {
           setPaletteOpen(prev => !prev);
         }
-        metaDownRef.current = false;
-        metaOtherKeyRef.current = false;
+        desktopMetaDownRef.current = false;
+        desktopMetaOtherKeyRef.current = false;
       }
     };
 
@@ -1568,10 +1584,10 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keyup', keyUpHandler, true);
-      metaDownRef.current = false;
-      metaOtherKeyRef.current = false;
+      desktopMetaDownRef.current = false;
+      desktopMetaOtherKeyRef.current = false;
     };
-  }, [desktopConnected, desktopSessionId, handleDesktopKey, handlePaletteAction]);
+  }, [desktopConnected, desktopSessionId, handleDesktopKey, handlePaletteAction, isAdmin]);
 
   // Sync fullscreen state with the browser Fullscreen API.
   // Check which element is fullscreen to avoid coupling desktop and shell state.
@@ -1677,9 +1693,9 @@ export default function App() {
       if (isMetaKey) {
         e.preventDefault();
         e.stopPropagation(); // prevent xterm from receiving the meta key
-        if (!metaDownRef.current) {
-          metaDownRef.current = true;
-          metaOtherKeyRef.current = false;
+        if (!shellMetaDownRef.current) {
+          shellMetaDownRef.current = true;
+          shellMetaOtherKeyRef.current = false;
         }
         return;
       }
@@ -1702,22 +1718,27 @@ export default function App() {
 
       // Meta held but palette closed: mark as non-tap and let the event
       // propagate to xterm / browser normally (Cmd+C → browser copy, etc.).
-      if (metaDownRef.current) {
-        metaOtherKeyRef.current = true;
+      if (shellMetaDownRef.current) {
+        shellMetaOtherKeyRef.current = true;
         return;
       }
       // Non-meta, non-palette keys: let the event propagate to xterm normally.
     };
 
     const keyUpHandler = (e: KeyboardEvent) => {
+      // Own only gestures started in this panel: a keyup for a meta keydown
+      // seen by the desktop handler (or before this tab was active) must not
+      // toggle the shell palette.
+      const shellTabIdx = isAdmin ? 4 : 3;
+      if (tabIndexRef.current !== shellTabIdx || !shellConnected) return;
       const isMac = navigator.platform.includes('Mac');
       if (e.key === 'Meta' || (e.key === 'Control' && !isMac)) {
         // Toggle palette on meta release only if no other key was pressed (tap gesture).
-        if (!metaOtherKeyRef.current) {
+        if (shellMetaDownRef.current && !shellMetaOtherKeyRef.current) {
           setShellPaletteOpen(prev => !prev);
         }
-        metaDownRef.current = false;
-        metaOtherKeyRef.current = false;
+        shellMetaDownRef.current = false;
+        shellMetaOtherKeyRef.current = false;
       }
     };
 
@@ -1727,8 +1748,8 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keyup', keyUpHandler, true);
-      metaDownRef.current = false;
-      metaOtherKeyRef.current = false;
+      shellMetaDownRef.current = false;
+      shellMetaOtherKeyRef.current = false;
     };
   }, [shellConnected, handleShellPaletteAction, isAdmin]);
 
