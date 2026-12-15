@@ -1540,6 +1540,9 @@ export default function App() {
       if (paletteOpenRef.current) {
         e.preventDefault();
         e.stopPropagation();
+        // A chord pressed inside the palette is still a chord: mark the hold as
+        // non-tap so the meta keyup does not close the palette (Cmd+C copies).
+        desktopMetaOtherKeyRef.current = true;
         if (e.key === 'Escape') {
           setPaletteOpen(false);
           return;
@@ -1563,19 +1566,24 @@ export default function App() {
     };
 
     const keyUpHandler = (e: KeyboardEvent) => {
-      // Own only gestures started in this panel: a keyup for a meta keydown
-      // seen by the shell handler must not toggle the desktop palette, and
-      // vice versa.
-      const desktopTabIdx = isAdmin ? 5 : 4;
-      if (tabIndexRef.current !== desktopTabIdx) return;
       const isMac = navigator.platform.includes('Mac');
       if (e.key === 'Meta' || (e.key === 'Control' && !isMac)) {
-        // Toggle palette on meta release only if no other key was pressed (tap gesture).
-        if (desktopMetaDownRef.current && !desktopMetaOtherKeyRef.current) {
-          setPaletteOpen(prev => !prev);
-        }
+        // Close this panel's own gesture first: a hold released after a tab
+        // switch must not leave the flags set and swallow the next tap.
+        const isTap = desktopMetaDownRef.current && !desktopMetaOtherKeyRef.current;
         desktopMetaDownRef.current = false;
         desktopMetaOtherKeyRef.current = false;
+        // Own only gestures started in this panel: a keyup for a meta keydown
+        // seen by the shell handler must not toggle the desktop palette, and
+        // vice versa. Mirror the keydown handler's input guard so a hold that
+        // ends in a form field never toggles.
+        const desktopTabIdx = isAdmin ? 5 : 4;
+        if (tabIndexRef.current !== desktopTabIdx) return;
+        const target = e.target as HTMLElement;
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
+        if (isTap) {
+          setPaletteOpen(prev => !prev);
+        }
       }
     };
 
@@ -1703,6 +1711,9 @@ export default function App() {
       if (shellPaletteOpenRef.current) {
         e.preventDefault();
         e.stopPropagation(); // prevent xterm from processing palette shortcuts
+        // A chord pressed inside the palette is still a chord: mark the hold as
+        // non-tap so the meta keyup does not close the palette (Cmd+C copies).
+        shellMetaOtherKeyRef.current = true;
         if (e.key === 'Escape') {
           setShellPaletteOpen(false);
           return;
@@ -1726,19 +1737,21 @@ export default function App() {
     };
 
     const keyUpHandler = (e: KeyboardEvent) => {
-      // Own only gestures started in this panel: a keyup for a meta keydown
-      // seen by the desktop handler (or before this tab was active) must not
-      // toggle the shell palette.
-      const shellTabIdx = isAdmin ? 4 : 3;
-      if (tabIndexRef.current !== shellTabIdx || !shellConnected) return;
       const isMac = navigator.platform.includes('Mac');
       if (e.key === 'Meta' || (e.key === 'Control' && !isMac)) {
-        // Toggle palette on meta release only if no other key was pressed (tap gesture).
-        if (shellMetaDownRef.current && !shellMetaOtherKeyRef.current) {
-          setShellPaletteOpen(prev => !prev);
-        }
+        // Close this panel's own gesture first: a hold released after a tab
+        // switch must not leave the flags set and swallow the next tap.
+        const isTap = shellMetaDownRef.current && !shellMetaOtherKeyRef.current;
         shellMetaDownRef.current = false;
         shellMetaOtherKeyRef.current = false;
+        // Own only gestures started in this panel: a keyup for a meta keydown
+        // seen by the desktop handler (or before this tab was active) must not
+        // toggle the shell palette.
+        const shellTabIdx = isAdmin ? 4 : 3;
+        if (tabIndexRef.current !== shellTabIdx || !shellConnected) return;
+        if (isTap) {
+          setShellPaletteOpen(prev => !prev);
+        }
       }
     };
 
