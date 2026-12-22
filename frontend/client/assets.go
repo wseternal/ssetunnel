@@ -11,8 +11,8 @@ import (
 //go:embed all:dist
 var clientFS embed.FS
 
-// ClientWebRootFs is the embedded client SPA filesystem shared by the
-// CLI browser server and the Clix desktop app.
+// ClientWebRootFs is the embedded client SPA filesystem served by the
+// CLI browser server.
 var ClientWebRootFs fs.FS
 
 func init() {

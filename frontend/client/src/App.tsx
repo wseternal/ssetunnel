@@ -4,21 +4,11 @@ import {
   Button, Tab, Tabs, Alert, Snackbar, Dialog, DialogTitle, DialogContent, Chip,
 } from '@mui/material';
 import { httpBridge } from './bridge';
-import { wailsBridge } from './wails';
-import type { Bridge, SessionDTO } from './types';
+import type { SessionDTO } from './types';
 import LoginForm from './LoginForm';
 import AgentPage from './AgentPage';
 import ConnectPage from './ConnectPage';
 import ModulesPage from './ModulesPage';
-
-// Detect Wails runtime and fall back to HTTP bridge.
-// Wails injects window.runtime and generated bindings; use those when present.
-function resolveBridge(): Bridge {
-  if (wailsBridge && (window as any).runtime) {
-    return wailsBridge;
-  }
-  return httpBridge;
-}
 
 const theme = createTheme({
   palette: { mode: 'light' },
@@ -42,7 +32,7 @@ function TabPanel({ children, value, index }: TabPanelProps) {
 }
 
 export default function App() {
-  const bridge = resolveBridge();
+  const bridge = httpBridge;
   const [session, setSession] = useState<SessionDTO | null>(null);
   const [tab, setTab] = useState(0);
   const [error, setError] = useState('');

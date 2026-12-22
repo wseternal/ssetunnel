@@ -1,5 +1,5 @@
 // Transport-neutral workflow contract for the ssetunnel client.
-// Browser and Wails adapters implement this interface.
+// HTTP bridge implements this interface.
 // Pages contain no transport-specific logic.
 
 export interface SessionDTO {
