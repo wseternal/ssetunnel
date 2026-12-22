@@ -74,14 +74,15 @@ function formatInputAckLabel(ack: { type?: string; detail?: string }): string {
 interface RemoteDesktopPageProps {
   api: ConsoleSurface;
   agents: ConnectedAgent[];
+  active: boolean;
 }
 
 /**
- * Remote Desktop page. Mounted only while the Desktop tab is active: the
- * unmount cleanup aborts the SSE stream, and return to the tab starts a fresh
- * connection, matching the console page.
+ * Remote Desktop page. Callers keep it mounted and toggle `active` so the
+ * remote session and screen state survive tab switches; keyboard and palette
+ * handling are gated on `active`. Unmount cleanup aborts the SSE stream.
  */
-export default function RemoteDesktopPage({ api, agents }: RemoteDesktopPageProps) {
+export default function RemoteDesktopPage({ api, agents, active }: RemoteDesktopPageProps) {
   const theme = useTheme();
   const [desktopAgent, setDesktopAgent] = useState<string>('');
   const [desktopConnected, setDesktopConnected] = useState(false);
@@ -107,6 +108,10 @@ export default function RemoteDesktopPage({ api, agents }: RemoteDesktopPageProp
   // Keep paletteOpenRef in sync so the keyboard handler can read
   // palette state without re-attaching listeners on every toggle.
   useEffect(() => { paletteOpenRef.current = paletteOpen; }, [paletteOpen]);
+
+  // Tracks the active prop for keyboard handlers without re-registering.
+  const activeRef = useRef(active);
+  useEffect(() => { activeRef.current = active; }, [active]);
 
   // Desktop streaming state (per-connection, reset on disconnect).
   const [desktopStreaming, setDesktopStreaming] = useState(false);
@@ -511,6 +516,9 @@ export default function RemoteDesktopPage({ api, agents }: RemoteDesktopPageProp
     const sid = desktopSessionId;
 
     const handler = (e: KeyboardEvent) => {
+      // Only the visible Desktop tab owns desktop shortcuts.
+      if (!activeRef.current) return;
+
       // Skip if focus is on an input, textarea, or select element
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
@@ -567,6 +575,10 @@ export default function RemoteDesktopPage({ api, agents }: RemoteDesktopPageProp
         const isTap = desktopMetaDownRef.current && !desktopMetaOtherKeyRef.current;
         desktopMetaDownRef.current = false;
         desktopMetaOtherKeyRef.current = false;
+        // Own only gestures made while the Desktop tab is active: a keyup for
+        // a meta keydown seen by the Shell handler must not toggle the
+        // desktop palette, and vice versa.
+        if (!activeRef.current) return;
         const target = e.target as HTMLElement;
         if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
         if (isTap) {
@@ -683,7 +695,7 @@ export default function RemoteDesktopPage({ api, agents }: RemoteDesktopPageProp
   }, [desktopLogs]);
 
   return (
-    <Box>
+    <Box sx={{ display: active ? 'block' : 'none' }}>
       <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
         <Typography variant="h5">Remote Desktop</Typography>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>

@@ -1,6 +1,7 @@
 package clientapp
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -32,6 +33,16 @@ type SessionInfo struct {
 	DefaultAgent string
 }
 
+// Sentinels for session resolution failures that require a fresh login.
+// The wrapped error text keeps the CLI's existing messages unchanged.
+var (
+	// ErrLoginRequired marks a missing or unreadable saved session.
+	ErrLoginRequired = errors.New("--server is required")
+	// ErrSessionExpired marks a saved session that expired and could not be
+	// refreshed.
+	ErrSessionExpired = errors.New("session expired and refresh failed")
+)
+
 // ResolveSession resolves the server URL and session token.
 // If serverURL is set, it uses it and loads the matching token.
 // If serverURL is empty, it loads the first saved session.
@@ -57,7 +68,7 @@ func resolveSession(serverURL, displayURL, prefix string, logSaved bool) (*Sessi
 	url := serverURL
 	if url == "" {
 		if sessErr != nil {
-			return nil, fmt.Errorf("--server is required (failed to load saved session: %w); run login first", sessErr)
+			return nil, fmt.Errorf("%w (failed to load saved session: %w); run login first", ErrLoginRequired, sessErr)
 		}
 		if resolvedServer != "" {
 			url = resolvedServer
@@ -68,7 +79,7 @@ func resolveSession(serverURL, displayURL, prefix string, logSaved bool) (*Sessi
 				log.Printf("%s: using saved session for %s", prefix, displayURL)
 			}
 		} else {
-			return nil, fmt.Errorf("--server is required (no saved session found; run login first)")
+			return nil, fmt.Errorf("%w (no saved session found; run login first)", ErrLoginRequired)
 		}
 	} else {
 		if displayURL == "" {
@@ -101,7 +112,7 @@ func resolveSession(serverURL, displayURL, prefix string, logSaved bool) (*Sessi
 				token = tok2
 				log.Printf("%s: token was refreshed by another process", prefix)
 			} else if remaining < 0 {
-				return nil, fmt.Errorf("session expired and refresh failed: %w; run login to re-authenticate", refreshErr)
+				return nil, fmt.Errorf("%w: %w; run login to re-authenticate", ErrSessionExpired, refreshErr)
 			} else {
 				log.Printf("%s: warning: token refresh failed: %v (continuing with current token)", prefix, refreshErr)
 			}

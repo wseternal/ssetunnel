@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import {
   ThemeProvider, createTheme, CssBaseline, Box, AppBar, Toolbar, Typography,
   Button, Tab, Tabs, Alert, Snackbar, Dialog, DialogTitle, DialogContent, Chip,
@@ -44,17 +44,46 @@ export default function App() {
   const [loginError, setLoginError] = useState('');
   const [loginOpen, setLoginOpen] = useState(false);
   const [connectedAgents, setConnectedAgents] = useState<ConnectedAgent[]>([]);
+  const refreshingSessionRef = useRef(false);
 
   const refreshSession = useCallback(async () => {
+    if (refreshingSessionRef.current) return;
+    refreshingSessionRef.current = true;
     try {
       const s = await bridge.getSession();
-      setSession(s);
+      // Keep the previous object when nothing changed so the poll effect (and
+      // the Shell/Desktop pages keyed on session identity) do not restart.
+      setSession(prev => {
+        if (prev === null || s === null) return s;
+        if (prev.username === s.username && prev.role === s.role
+          && prev.tunnel_url === s.tunnel_url && prev.expires_at === s.expires_at) {
+          return prev;
+        }
+        return s;
+      });
     } catch {
       setSession(null);
+    } finally {
+      refreshingSessionRef.current = false;
     }
   }, [bridge]);
 
   useEffect(() => { refreshSession(); }, [refreshSession]);
+
+  // Shared Shell and Desktop pages reach the console API through the local
+  // server, which forwards with the saved session token.
+  const consoleApi = useMemo<ConsoleSurface>(() => ({
+    fetch: async (path, init) => {
+      const res = await bridge.fetchConsole(path, init);
+      if (res.status === 401) {
+        setError('Console session expired — please log in again');
+        // The local session may have expired or been deleted; re-read it so
+        // the Shell/Desktop pages unmount and the header offers Login again.
+        void refreshSession();
+      }
+      return res;
+    },
+  }), [bridge, refreshSession]);
 
   // Poll connected agents for the Shell and Desktop agent selectors while a
   // saved session exists.
@@ -67,7 +96,7 @@ export default function App() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const res = await bridge.fetchConsole('/connected-agents');
+        const res = await consoleApi.fetch('/connected-agents');
         if (res.ok && !cancelled) {
           setConnectedAgents(await res.json());
         }
@@ -81,19 +110,11 @@ export default function App() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [session, bridge]);
+  }, [session, consoleApi]);
 
-  // Shared Shell and Desktop pages reach the console API through the local
-  // server, which forwards with the saved session token.
-  const consoleApi = useMemo<ConsoleSurface>(() => ({
-    fetch: async (path, init) => {
-      const res = await bridge.fetchConsole(path, init);
-      if (res.status === 401) {
-        setError('Console session expired — please log in again');
-      }
-      return res;
-    },
-  }), [bridge]);
+  // A different login must remount the shared pages so no terminal or remote
+  // desktop state leaks across sessions.
+  const sessionKey = session ? `${session.username}@${session.tunnel_url}` : '';
 
   const handleLogin = async (server: string, tunnelServer: string, username: string, password: string, totpCode: string) => {
     try {
@@ -150,10 +171,18 @@ export default function App() {
           <ConnectPage bridge={bridge} />
         </TabPanel>
         <TabPanel value={tab} index={2}>
-          <CloudShellPage active={tab === 2} api={consoleApi} agents={connectedAgents} />
+          {session ? (
+            <CloudShellPage key={sessionKey} active={tab === 2} api={consoleApi} agents={connectedAgents} />
+          ) : (
+            <Alert severity="info">Log in to use Cloud Shell.</Alert>
+          )}
         </TabPanel>
         <TabPanel value={tab} index={3}>
-          {tab === 3 && <RemoteDesktopPage api={consoleApi} agents={connectedAgents} />}
+          {session ? (
+            <RemoteDesktopPage key={sessionKey} active={tab === 3} api={consoleApi} agents={connectedAgents} />
+          ) : (
+            <Alert severity="info">Log in to use Remote Desktop.</Alert>
+          )}
         </TabPanel>
         <TabPanel value={tab} index={4}>
           <ModulesPage bridge={bridge} />

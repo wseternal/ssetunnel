@@ -1084,7 +1084,7 @@ export default function App() {
                 )}
 
                 <CloudShellPage active={tabIndex === 4} api={consoleApi} agents={connectedAgents} />
-                {tabIndex === 5 && <RemoteDesktopPage api={consoleApi} agents={connectedAgents} />}
+                <RemoteDesktopPage active={tabIndex === 5} api={consoleApi} agents={connectedAgents} />
 
                 {/* Modules tab — shared registry + workbench (Task 6) */}
                 {tabIndex === 6 && (
@@ -1273,7 +1273,7 @@ export default function App() {
                 )}
 
                 <CloudShellPage active={tabIndex === 3} api={consoleApi} agents={connectedAgents} />
-                {tabIndex === 4 && <RemoteDesktopPage api={consoleApi} agents={connectedAgents} />}
+                <RemoteDesktopPage active={tabIndex === 4} api={consoleApi} agents={connectedAgents} />
 
                 {/* Modules tab — shared registry + workbench (Task 6) */}
                 {tabIndex === 5 && (

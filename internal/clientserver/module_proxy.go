@@ -102,10 +102,10 @@ func flush(w http.ResponseWriter) {
 func clearProxyDeadlines(w http.ResponseWriter) {
 	rc := http.NewResponseController(w)
 	if err := rc.SetReadDeadline(time.Time{}); err != nil {
-		log.Printf("api: module proxy: clear read deadline: %v", err)
+		log.Printf("api: proxy: clear read deadline: %v", err)
 	}
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
-		log.Printf("api: module proxy: clear write deadline: %v", err)
+		log.Printf("api: proxy: clear write deadline: %v", err)
 	}
 }
 

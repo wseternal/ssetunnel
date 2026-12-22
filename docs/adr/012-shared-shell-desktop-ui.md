@@ -38,7 +38,7 @@ Both pages import React and plain MUI only — never `orca-ui`, which is a conso
 
 `frontend/client/src/App.tsx` gains Shell and Desktop tabs next to Agent, Connect, and Modules. It builds a `ConsoleSurface` whose `fetch` attaches the launch secret and calls `/api/v1<path>` on the local server.
 
-A local `/api/v1/connected-agents` proxy route would normally require a session before the web UI knows whether one exists; the client polls it every 3 s only while a saved session exists. Shell stays mounted and receives `active={tab === 2}` so its terminal and reconnect state survive tab switches, matching the console. Desktop is mounted only while its tab is active so leaving the tab disconnects the stream, also matching the console.
+A local `/api/v1/connected-agents` proxy route would normally require a session before the web UI knows whether one exists; the client polls it every 3 s only while a saved session exists. Both shared pages stay mounted and receive an `active` prop (`active={tab === 2}` for Shell, `active={tab === 3}` for Desktop): switching tabs hides the inactive page and suspends its keyboard palette handling without tearing down the terminal or remote desktop stream, preserving state across tab switches as the console did before the extraction. The client renders both pages only while a session exists and keys them by session identity, so logout or a different login remounts them and aborts active streams.
 
 ### 3. Proxy an explicit console route allowlist from the local server
 
@@ -65,7 +65,7 @@ Per request the handler:
 2. Builds a `ConsoleClient` with `clientapp.NewConsoleProxyClient()`, which resolves the saved session on every request (so a login in the UI takes effect immediately) without the CLI's per-call "using saved session" log line.
 3. Copies only `Content-Type` and `X-SSET-Session` from the request. The launch secret, cookies, Origin, and Fetch Metadata stay on the local server. `ConsoleClient.Do` adds the session bearer, sets the correlation header, and refuses redirects; the path must start with a single slash.
 4. Copies only `Content-Type`, `X-SSET-Session`, `X-SSET-Shell-Session`, and `X-SSET-Heartbeat-Ms` from the console response. `Cache-Control` stays `no-store` from the security header wrapper.
-5. Passes the console status through and streams the body with `moduleapi.CopyStream` (flush per write). An unreachable or unconfigured console is `503`; a transport failure is `502`.
+5. Passes the console status through and streams the body with `moduleapi.CopyStream` (flush per write). A missing or expired saved session is `401` (the client prompts for login and refreshes its session state); other configuration failures are `503`; a transport failure is `502`. Errors caused by the browser abandoning the request (`context canceled`) are not logged as proxy failures.
 
 The polling paths map gains `/api/v1/connected-agents`, `/api/v1/metrics/agents`, and `/api/v1/shell/sessions` so request logging stays quiet.
 
@@ -94,6 +94,6 @@ Rejected: that exposes every console route — user management, token CRUD, agen
 ## Consequences
 
 - Shell and Desktop live in `frontend/shared/shell`, `frontend/shared/desktop`, `frontend/shared/sse.ts`, and `frontend/shared/surface.ts`; both SPAs must be rebuilt and committed together whenever they change.
-- `cli ui` needs a saved session for the Shell and Desktop pages to work. Without one, the UI shows the page and the proxy's `503 console session unavailable` error rather than leaking console details.
+- `cli ui` needs a saved session for the Shell and Desktop pages to work: without one the tabs show a login prompt and the pages stay unmounted. If the saved session expires mid-use, the proxy answers `401` and the client clears its session state back to the login prompt.
 - The client SPA bundle grows by the shared pages and xterm.js; the console bundle shrinks accordingly.
 - `frontend/shared` grows beyond `modules`. It remains plain MUI + React only.

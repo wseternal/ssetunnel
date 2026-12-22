@@ -124,9 +124,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	srv := &http.Server{
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
-		// Ordinary API calls are bounded here; the module proxy clears both
-		// whole-request deadlines per request so a valid long module exchange is
-		// bounded only by the agent's module timeout.
+		// Ordinary API calls are bounded here; the module and console proxies
+		// clear both whole-request deadlines per request so long streams are
+		// bounded only by their upstreams.
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,

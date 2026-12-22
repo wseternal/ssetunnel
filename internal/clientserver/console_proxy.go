@@ -1,6 +1,8 @@
 package clientserver
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -56,6 +58,10 @@ func (s *Server) handleConsoleProxy(w http.ResponseWriter, r *http.Request) {
 	client, err := clientapp.NewConsoleProxyClient()
 	if err != nil {
 		log.Printf("api: console proxy unavailable: %v", err)
+		if errors.Is(err, clientapp.ErrLoginRequired) || errors.Is(err, clientapp.ErrSessionExpired) {
+			writeError(w, http.StatusUnauthorized, "console session expired")
+			return
+		}
 		writeError(w, http.StatusServiceUnavailable, "console session unavailable")
 		return
 	}
@@ -69,7 +75,9 @@ func (s *Server) handleConsoleProxy(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := client.Do(r.Context(), r.Method, path, header, r.Body)
 	if err != nil {
-		log.Printf("api: console proxy %s %s: %v", r.Method, r.URL.Path, err)
+		if !proxyClientGone(r, err) {
+			log.Printf("api: console proxy %s %s: %v", r.Method, r.URL.Path, err)
+		}
 		writeError(w, http.StatusBadGateway, "console unreachable")
 		return
 	}
@@ -87,7 +95,14 @@ func (s *Server) handleConsoleProxy(w http.ResponseWriter, r *http.Request) {
 
 	// Stream with a flush per write so a long SSE stream reaches the browser
 	// as the console produces it.
-	if err := moduleapi.CopyStream(w, resp.Body); err != nil {
+	if err := moduleapi.CopyStream(w, resp.Body); err != nil && !proxyClientGone(r, err) {
 		log.Printf("api: console proxy body %s %s: %v", r.Method, r.URL.Path, err)
 	}
+}
+
+// proxyClientGone reports whether a proxy error is the normal consequence of
+// the browser abandoning the request (tab leave, logout, reload, page close).
+// Those cancellations are expected and must not be logged as proxy failures.
+func proxyClientGone(r *http.Request, err error) bool {
+	return r.Context().Err() != nil || errors.Is(err, context.Canceled)
 }
