@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/wseternal/ssetunnel/compare/v1.17.0...v1.18.0) (2026-12-22)
+
+
+### Features
+
+* **cli-ui:** add shared Cloud Shell and Remote Desktop pages ([#112](https://github.com/wseternal/ssetunnel/issues/112)) ([918bbc6](https://github.com/wseternal/ssetunnel/commit/918bbc6264447a7c56a067b26efb16fd34b9656f))
+
 ## [1.17.0](https://github.com/wseternal/ssetunnel/compare/v1.16.0...v1.17.0) (2026-12-15)
 
 
