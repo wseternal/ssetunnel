@@ -49,12 +49,13 @@ atlas migrate apply --url "$DATABASE_URL" --dir "file://migrations"
 cd /Users/jiangzhaohua/codes/wseternal/ssetunnel
 
 # Build main binaries
-go build -o ./build/ssetunnel ./cmd/ssetunnel
-go build -o ./build/server ./cmd/server
-go build -o ./build/cli ./cmd/cli
+mkdir -p bin
+go build -o ./bin/ssetunnel ./cmd/ssetunnel
+go build -o ./bin/server ./cmd/server
+go build -o ./bin/cli ./cmd/cli
 
 # Build the AI automation proxy module
-go build -o ./build/ai-automation-proxy ./cmd/modules/ai-automation-proxy
+go build -o ./bin/ai-automation-proxy ./cmd/modules/ai-automation-proxy
 ```
 
 To build and install every builtin module in one step, run `task modules:install`.
@@ -214,7 +215,7 @@ task modules:install
 
 # The agent scans ~/.ssetunnel/modules at startup and enables every
 # package it finds. Restart the agent, or reload it with SIGHUP:
-./build/cli agent restart
+./bin/cli agent restart
 ```
 
 ### 4.2 Start the Module Manually
@@ -225,7 +226,7 @@ export SSETUNNEL_MODULE_IPC_ENDPOINT="$HOME/.ssetunnel/agent/module.sock"
 export SSETUNNEL_MODULE_IPC_CREDENTIAL="<credential_from_step_3.2>"
 
 # Start the module
-./build/ai-automation-proxy --listen :9090 --job-timeout 5m
+./bin/ai-automation-proxy --listen :9090 --job-timeout 5m
 ```
 
 **Expected output:**

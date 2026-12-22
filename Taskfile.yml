@@ -1,10 +1,22 @@
-version: "3"
+version: '3'
+
+# Hand-maintained task surface, aligned with connections/Taskfile.yml. The
+# check, build, CLI, release, and signing entry points mirror that file;
+# project-specific tasks (builtin modules, console/client frontends) keep the
+# names referenced by the docs.
+
+# Standalone module: keep Go out of an ancestor go.work so build and test
+# commands resolve this module's dependencies only.
+env:
+  GOWORK: off
 
 vars:
-  BIN: ssetunnel
-  SERVER_BIN: server
-  CLI_BIN: cli
-  BUILD_DIR: build
+  APP_NAME: "ssetunnel"
+  BIN_DIR: "bin"
+  SERVER_BIN: "server"
+  CLI_BIN: "cli"
+  SERVER_PKG: "cmd/server"
+  CLI_PKG: "cmd/cli"
   FRONTEND_DIR: frontend/console
   CLIENT_DIR: frontend/client
   MODULES_DIR:
@@ -23,16 +35,33 @@ vars:
   DIST: dist
   RELEASE_VERSION: '{{.VERSION | default "dev"}}'
   RELEASE_LDFLAGS: -s -w -X main.Version={{.RELEASE_VERSION}} -X main.GitSHA={{.GIT_SHA}}
-  SIGN_IDENTITY: MyLocalCodeSign
+  # Stable local code-signing identity, provisioned once by `task sign:cert`.
+  # Builds never install it; they fall back to an ad-hoc signature when absent.
+  SIGN_IDENTITY: 'MyLocalCodeSign'
+  CODESIGN_IDENTITY: '{{.CODESIGN_IDENTITY | default .SIGN_IDENTITY}}'
+
+# All three binaries import internal/remoteapp, which links robotgo via cgo
+# unless built with -tags purego. Do not set CGO_ENABLED=0 for host builds.
 
 tasks:
-  modupdate:
-    desc: update go modules
+  # ── CI ──────────────────────────────────────────────────────────────
+
+  check:
+    desc: Format-check, vet, race-test, and build the codebase
     cmds:
-    - go get -u ./...
-    - go mod tidy -v
+      - |
+        unformatted=$(gofmt -l cmd internal sdk examples migrations frontend/console.go frontend/client/assets.go)
+        if [ -n "$unformatted" ]; then
+          echo "These files need gofmt:"
+          echo "$unformatted"
+          exit 1
+        fi
+      - go vet ./...
+      - GOWORK=off go test -race -count=1 -timeout 120s ./...
+      - task: build
+
   ci:
-    desc: Full CI pipeline (build, vet, test)
+    desc: CI gate; builds the frontends first because the binaries embed their dist/
     cmds:
       - task: fe:ci-install
       - task: fe:ci-build
@@ -40,57 +69,63 @@ tasks:
       - task: client:ci-install
       - task: client:ci-build
       - task: client:dist-drift
-      - task: go:build
-      - task: go:build:server
-      - task: go:build:cli
-      - task: go:vet
-      - task: go:test
+      - task: check
 
-  fe:ci-install:
-    desc: Install frontend dependencies at the locked versions (CI only)
-    dir: "{{.FRONTEND_DIR}}"
+  # ── Build ───────────────────────────────────────────────────────────
+
+  build:
+    desc: Build all Go binaries (server, cli, ssetunnel) for the host platform
+    deps:
+      - task: go:mod:tidy
     cmds:
-      - bun install --frozen-lockfile
+      - task: server:build
+      - task: cli:build
+      - task: ssetunnel:build
 
-  fe:ci-build:
-    desc: Rebuild the embedded bundle and verify no enum miscompile (CI only)
-    dir: "{{.FRONTEND_DIR}}"
+  server:build:
+    desc: Build the server binary into {{.BIN_DIR}}/
     cmds:
-      - bun run build
-      - task: fe:enum-guard
+      - mkdir -p "{{.BIN_DIR}}"
+      - go build -trimpath -buildvcs=false -ldflags "{{.LDFLAGS}}" -o "{{.BIN_DIR}}/{{.SERVER_BIN}}{{exeExt}}" ./{{.SERVER_PKG}}
 
-  fe:dist-drift:
-    desc: Fail if the committed embedded bundle no longer matches src/
+  server:run:
+    desc: Run the server (pass CLI_ARGS="..." for arguments)
     cmds:
-      - |
-        if ! git diff --quiet -- frontend/console/dist; then
-          echo "ERROR: frontend/console/dist is stale — run 'task fe:build' and commit the result." >&2
-          git diff --stat -- frontend/console/dist >&2
-          exit 1
-        fi
-        echo "dist drift check: OK (bundle matches src/)"
+      - go run -ldflags "{{.LDFLAGS}}" ./{{.SERVER_PKG}} {{.CLI_ARGS}}
 
-  # ── Go ──────────────────────────────────────────────────────────────
-
-  go:build:
-    desc: Build all Go binaries (ssetunnel, server, cli)
+  ssetunnel:build:
+    desc: Build the legacy compatibility wrapper into {{.BIN_DIR}}/
     cmds:
-      - task: go:build:server
-      - task: go:build:cli
+      - mkdir -p "{{.BIN_DIR}}"
+      - go build -trimpath -buildvcs=false -ldflags "{{.LDFLAGS}}" -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" ./cmd/ssetunnel
 
-  go:build:server:
-    desc: Build the server binary
+  # ── CLI ─────────────────────────────────────────────────────────────
+
+  cli:build:
+    desc: Build the CLI binary into {{.BIN_DIR}}/
     cmds:
-      - mkdir -p {{.BUILD_DIR}}
-      - go build -ldflags "{{.LDFLAGS}}" -o {{.BUILD_DIR}}/{{.SERVER_BIN}} ./cmd/server
+      - mkdir -p "{{.BIN_DIR}}"
+      - go build -trimpath -buildvcs=false -ldflags "{{.LDFLAGS}}" -o "{{.BIN_DIR}}/{{.CLI_BIN}}{{exeExt}}" ./{{.CLI_PKG}}
 
-  go:build:cli:
-    desc: Build the CLI binary
+  cli:install:
+    desc: Build and install CLI to ~/bin
     cmds:
-      - mkdir -p {{.BUILD_DIR}}
-      - go build -ldflags "{{.LDFLAGS}}" -o {{.BUILD_DIR}}/{{.CLI_BIN}} ./cmd/cli
+      - task: cli:build
+      - mkdir -p ~/bin
+      - cp -af "{{.BIN_DIR}}/{{.CLI_BIN}}{{exeExt}}" ~/bin/
 
-  # ── Builtin Modules ──────────────────────────────────────────────────
+  cli:run:
+    desc: Run CLI (pass CLI_ARGS="..." for arguments)
+    cmds:
+      - go run -ldflags "{{.LDFLAGS}}" ./{{.CLI_PKG}} {{.CLI_ARGS}}
+
+  cli:release:
+    desc: Build native CLI release binary into dist/
+    cmds:
+      - mkdir -p "{{.DIST}}"
+      - go build -trimpath -buildvcs=false -ldflags "{{.RELEASE_LDFLAGS}}" -o "{{.DIST}}/{{.CLI_BIN}}-{{OS}}-{{ARCH}}" ./{{.CLI_PKG}}
+
+  # ── Builtin Modules ─────────────────────────────────────────────────
   # A builtin module lives under cmd/modules/<name>/. Each directory holds a
   # main package and its openapi.yaml. The installed layout is
   # <MODULES_DIR>/<name>/ with the binary and openapi.yaml, which the agent
@@ -121,82 +156,65 @@ tasks:
         fi
         echo "installed $count module(s) into $dest — restart the agent to load them"
 
-  go:test:
-    desc: Run Go tests with race detector
-    cmds:
-      - go test -race -count=1 -timeout 120s ./...
+  # ── Release artifacts ───────────────────────────────────────────────
 
-  go:test:cover:
-    desc: Run Go tests with coverage report
+  release:
+    desc: Build native release binaries for all products into dist/
     cmds:
-      - go test -race -coverprofile=coverage.out -timeout 120s ./...
-      - go tool cover -html=coverage.out -o coverage.html
+      - task: server:release
+      - task: cli:release
 
-  go:vet:
-    desc: Run go vet static analysis
+  server:release:
+    desc: Build native server release binary into dist/
     cmds:
-      - go vet ./...
+      - mkdir -p "{{.DIST}}"
+      - go build -trimpath -buildvcs=false -ldflags "{{.RELEASE_LDFLAGS}}" -o "{{.DIST}}/{{.SERVER_BIN}}-{{OS}}-{{ARCH}}" ./{{.SERVER_PKG}}
 
-  go:fmt:
-    desc: Format Go code
+  release:signed:
+    desc: Build and codesign the release CLI bundle for the current platform
     cmds:
-      - go fmt ./...
-
-  go:tidy:
-    desc: Tidy Go module dependencies
-    cmds:
-      - go mod tidy
-
-  go:run:server:
-    desc: Run server binary (pass CLI_ARGS="..." for arguments)
-    cmds:
-      - go run -ldflags "{{.LDFLAGS}}" ./cmd/server {{.CLI_ARGS}}
-
-  go:run:cli:
-    desc: Run CLI binary (pass CLI_ARGS="..." for arguments)
-    cmds:
-      - go run -ldflags "{{.LDFLAGS}}" ./cmd/cli {{.CLI_ARGS}}
-
-  go:release:
-    desc: Build native release binaries for all products
-    cmds:
-      - mkdir -p {{.DIST}}
-      - go build -trimpath -ldflags "{{.RELEASE_LDFLAGS}}" -o {{.DIST}}/{{.SERVER_BIN}}-{{OS}}-{{ARCH}} ./cmd/server
-      - go build -trimpath -ldflags "{{.RELEASE_LDFLAGS}}" -o {{.DIST}}/{{.CLI_BIN}}-{{OS}}-{{ARCH}} ./cmd/cli
-
-  go:release:signed:
-    desc: Build and codesign release binary for current platform
-    cmds:
-      - task: go:release
+      - task: release
       - task: sign
 
-  go:release:install:
-    desc: build release binary for current platform, sign it and then install
+  release:install:
+    desc: Build, sign, and install SSE Tunnel.app into /Applications
     cmds:
-      - task: go:release:signed
+      - task: release:signed
       - \rm -fr '/Applications/SSE Tunnel.app'
       - mv 'dist/SSE Tunnel.app' /Applications/
 
-  go:release-linux:
-    desc: Cross compile for linux amd64 with purego
+  release:linux-cross:
+    desc: Cross-compile server and cli for linux amd64 with purego
     cmds:
-      - mkdir -p {{.DIST}}
-      - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags purego -trimpath -ldflags "{{.RELEASE_LDFLAGS}}" -o {{.DIST}}/{{.SERVER_BIN}}-linux-amd64 ./cmd/server
-      - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags purego -trimpath -ldflags "{{.RELEASE_LDFLAGS}}" -o {{.DIST}}/{{.CLI_BIN}}-linux-amd64 ./cmd/cli
+      - mkdir -p "{{.DIST}}"
+      - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags purego -trimpath -buildvcs=false -ldflags "{{.RELEASE_LDFLAGS}}" -o "{{.DIST}}/{{.SERVER_BIN}}-linux-amd64" ./{{.SERVER_PKG}}
+      - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags purego -trimpath -buildvcs=false -ldflags "{{.RELEASE_LDFLAGS}}" -o "{{.DIST}}/{{.CLI_BIN}}-linux-amd64" ./{{.CLI_PKG}}
 
-  go:clean:
-    desc: Clean Go build artifacts
-    cmds:
-      - rm -rf {{.BUILD_DIR}} dist coverage.out coverage.html
-
-  # ── Code Signing ────────────────────────────────────────────────────
+  # ── Signing ─────────────────────────────────────────────────────────
 
   sign:cert:
-    desc: Generate self-signed code-signing certificate and import into Keychain
+    desc: Provision the local '{{.SIGN_IDENTITY}}' code-signing certificate (one-time, macOS)
+    platforms: [darwin]
     cmds:
       - |
         set -euo pipefail
-        cat > codesign.cnf <<'EOF'
+        # -v matters: without it an imported-but-untrusted cert counts as
+        # "present", so a run that died before add-trusted-cert would make
+        # every later run skip and leave the identity CSSMERR_TP_NOT_TRUSTED.
+        if security find-identity -p codesigning -v | grep -q "{{.SIGN_IDENTITY}}"; then
+          echo "[sign:cert] Certificate '{{.SIGN_IDENTITY}}' already exists in login keychain — skipping generation."
+          echo "[sign:cert] To regenerate, delete it first: security delete-certificate -c \"{{.SIGN_IDENTITY}}\" ~/Library/Keychains/login.keychain-db"
+          exit 0
+        fi
+        # An earlier failed run can leave the cert imported but untrusted.
+        # Delete that leftover, or the import below leaves two identities
+        # sharing one name.
+        if security find-identity -p codesigning | grep -q "{{.SIGN_IDENTITY}}"; then
+          security delete-certificate -c "{{.SIGN_IDENTITY}}" ~/Library/Keychains/login.keychain-db || true
+        fi
+        TMPDIR=$(mktemp -d)
+        trap 'rm -rf "$TMPDIR"' EXIT
+        cat > "$TMPDIR/codesign.cnf" <<'EOF'
         [ req ]
         default_bits       = 2048
         distinguished_name = req_distinguished_name
@@ -207,23 +225,54 @@ tasks:
         CN = {{.SIGN_IDENTITY}}
 
         [ v3_req ]
-        basicConstraints = CA:TRUE
+        # Leaf certificate only: no CA capability, code-signing EKU.
+        basicConstraints = critical,CA:FALSE
         keyUsage = critical, digitalSignature
         extendedKeyUsage = critical, 1.3.6.1.5.5.7.3.3
         EOF
         openssl req -x509 -days 3650 -nodes -newkey rsa:2048 \
-          -keyout codesign.key -out codesign.crt -config codesign.cnf
-        openssl pkcs12 -export -legacy -in codesign.crt -inkey codesign.key \
-          -out codesign.p12 -name "{{.SIGN_IDENTITY}}" -passout pass:12345
-        security import codesign.p12 \
-          -k ~/Library/Keychains/login.keychain-db -P "12345" -T /usr/bin/codesign
-        security add-trusted-cert -d -r trustRoot \
-          -k ~/Library/Keychains/login.keychain-db codesign.crt
-        rm -f codesign.key codesign.crt codesign.p12 codesign.cnf
-        echo "Certificate '{{.SIGN_IDENTITY}}' imported. Verify with: security find-identity -p codesigning -v"
+          -keyout "$TMPDIR/codesign.key" -out "$TMPDIR/codesign.crt" \
+          -config "$TMPDIR/codesign.cnf"
+        # Random PKCS12 password. openssl reads it from the environment;
+        # `security import -P` takes it on argv, so it is briefly visible to
+        # this user's processes. The PKCS12 is deleted when the task exits.
+        P12PASS=$(openssl rand -hex 16)
+        export P12PASS
+        openssl pkcs12 -export -legacy \
+          -in "$TMPDIR/codesign.crt" -inkey "$TMPDIR/codesign.key" \
+          -out "$TMPDIR/codesign.p12" -name "{{.SIGN_IDENTITY}}" \
+          -passout env:P12PASS
+        security import "$TMPDIR/codesign.p12" \
+          -k ~/Library/Keychains/login.keychain-db \
+          -P "$P12PASS" -T /usr/bin/codesign
+        # `import` alone leaves the cert marked CSSMERR_TP_NOT_TRUSTED, which
+        # makes `find-identity -v` exclude it and makes `codesign` refuse it.
+        # Trust it for code signing only, in the user's trust settings (no
+        # machine-wide admin domain, no CA trust). The cert is self-signed, so
+        # it registers as a trust ROOT: `-r trustAsRoot` is for non-self-signed
+        # anchors and is rejected here with "SecTrustSettingsSetTrustSettings:
+        # One or more parameters passed to a function were not valid".
+        security add-trusted-cert -p codeSign -r trustRoot \
+          -k ~/Library/Keychains/login.keychain-db "$TMPDIR/codesign.crt"
+        echo "Certificate '{{.SIGN_IDENTITY}}' imported and trusted. Verify with: security find-identity -p codesigning -v"
+
+  codesign:
+    internal: true
+    summary: Signs APP_PATH with the local identity, ad-hoc when it is unavailable
+    platforms: [darwin]
+    cmds:
+      - |
+        set -e
+        if security find-identity -p codesigning | grep -q "{{.CODESIGN_IDENTITY}}"; then
+          codesign --force --deep --sign "{{.CODESIGN_IDENTITY}}" "{{.APP_PATH}}"
+        else
+          echo "[codesign] {{.CODESIGN_IDENTITY}} unavailable — signing ad-hoc"
+          codesign --force --deep --sign - "{{.APP_PATH}}"
+        fi
 
   sign:
     desc: Wrap the release binary in a macOS .app bundle and codesign the bundle (SIGN_BIN=source binary, SIGN_APP=output bundle)
+    platforms: [darwin]
     vars:
       SIGN_BIN: '{{.SIGN_BIN | default (printf "%s/%s-%s-%s" .DIST .CLI_BIN OS ARCH)}}'
       SIGN_APP: '{{.SIGN_APP | default (printf "%s/SSE Tunnel.app" .DIST)}}'
@@ -255,7 +304,9 @@ tasks:
         EOF
       - plutil -lint "{{.SIGN_APP}}/Contents/Info.plist"
       # if sign failed with "errSecInternalComponent", try `security unlock-keychain ~/Library/Keychains/login.keychain-db`
-      - codesign --force --sign "{{.SIGN_IDENTITY}}" "{{.SIGN_APP}}"
+      - task: codesign
+        vars:
+          APP_PATH: "{{.SIGN_APP}}"
       - codesign --verify --deep --strict --verbose=2 "{{.SIGN_APP}}"
       - codesign -d -vvv "{{.SIGN_APP}}"
 
@@ -273,6 +324,30 @@ tasks:
     cmds:
       - bun run build
       - task: fe:enum-guard
+
+  fe:ci-install:
+    desc: Install frontend dependencies at the locked versions (CI only)
+    dir: "{{.FRONTEND_DIR}}"
+    cmds:
+      - bun install --frozen-lockfile
+
+  fe:ci-build:
+    desc: Rebuild the embedded bundle and verify no enum miscompile (CI only)
+    dir: "{{.FRONTEND_DIR}}"
+    cmds:
+      - bun run build
+      - task: fe:enum-guard
+
+  fe:dist-drift:
+    desc: Fail if the committed embedded bundle no longer matches src/
+    cmds:
+      - |
+        if ! git diff --quiet -- frontend/console/dist; then
+          echo "ERROR: frontend/console/dist is stale — run 'task fe:build' and commit the result." >&2
+          git diff --stat -- frontend/console/dist >&2
+          exit 1
+        fi
+        echo "dist drift check: OK (bundle matches src/)"
 
   fe:enum-guard:
     desc: Fail if the built bundle contains a miscompiled TS enum (see docs/rca/001)
@@ -329,13 +404,7 @@ tasks:
     cmds:
       - bun test
 
-  fe:clean:
-    desc: Clean frontend build output
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - rm -rf dist
-
-  # ── Client Frontend ──────────────────────────────────────────────
+  # ── Client Frontend ─────────────────────────────────────────────────
 
   client:install:
     desc: Install client frontend dependencies
@@ -378,8 +447,20 @@ tasks:
     cmds:
       - bun run dev
 
-  client:clean:
-    desc: Clean client frontend build output
-    dir: "{{.CLIENT_DIR}}"
+  # ── Housekeeping ────────────────────────────────────────────────────
+
+  clean:
+    desc: Remove build artifacts (bin/, dist/, legacy build/, coverage)
     cmds:
-      - rm -rf dist
+      - cmd: rm -rf bin dist build coverage.out coverage.html
+        platforms: [darwin, linux]
+      - cmd: powershell -NoProfile -NonInteractive -Command "Remove-Item -Recurse -Force bin,dist,build,coverage.out,coverage.html -ErrorAction SilentlyContinue"
+        platforms: [windows]
+
+  # ── Internal build steps ────────────────────────────────────────────
+
+  go:mod:tidy:
+    internal: true
+    run: once
+    cmds:
+      - go mod tidy
