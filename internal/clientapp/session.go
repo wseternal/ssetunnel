@@ -37,17 +37,20 @@ type SessionInfo struct {
 // If serverURL is empty, it loads the first saved session.
 // Proactively refreshes the token if it is near expiration.
 func ResolveSession(serverURL, prefix string) (*SessionInfo, error) {
-	return resolveSession(serverURL, "", prefix)
+	return resolveSession(serverURL, "", prefix, true)
 }
 
 // resolveSessionWithDisplay resolves a session and uses displayURL in the
 // saved-session log. The display URL never becomes the session identity, so a
 // refresh still writes back to serverURL.
-func resolveSessionWithDisplay(serverURL, displayURL, prefix string) (*SessionInfo, error) {
-	return resolveSession(serverURL, displayURL, prefix)
+func resolveSessionWithDisplay(serverURL, displayURL, prefix string, logSaved bool) (*SessionInfo, error) {
+	return resolveSession(serverURL, displayURL, prefix, logSaved)
 }
 
-func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) {
+// resolveSession resolves a session. logSaved controls the per-call
+// "using saved session" line: a long-running server proxy silences it so each
+// proxied poll does not repeat the line.
+func resolveSession(serverURL, displayURL, prefix string, logSaved bool) (*SessionInfo, error) {
 	serverURL = strings.TrimRight(serverURL, "/")
 	token, resolvedServer, consoleURL, expiresAt, sessErr := auth.LoadSession(serverURL)
 
@@ -61,7 +64,9 @@ func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) 
 			if displayURL == "" {
 				displayURL = url
 			}
-			log.Printf("%s: using saved session for %s", prefix, displayURL)
+			if logSaved {
+				log.Printf("%s: using saved session for %s", prefix, displayURL)
+			}
 		} else {
 			return nil, fmt.Errorf("--server is required (no saved session found; run login first)")
 		}
@@ -71,7 +76,7 @@ func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) 
 		}
 		if sessErr != nil {
 			log.Printf("%s: warning: failed to load session for %s: %v (proceeding without saved token)", prefix, displayURL, sessErr)
-		} else if token != "" {
+		} else if token != "" && logSaved {
 			log.Printf("%s: using saved session for %s", prefix, displayURL)
 		}
 	}

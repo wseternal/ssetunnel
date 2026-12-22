@@ -127,6 +127,17 @@ func (e *ConsoleStatusError) Error() string {
 // optional: an auth-disabled server needs none. A 401 from a catalog route
 // becomes a login hint in the CLI. A 401 from the invoke route does not.
 func NewConsoleClient(serverURL string) (*ConsoleClient, error) {
+	return newConsoleClient(serverURL, true)
+}
+
+// NewConsoleProxyClient builds a console client for the cli ui console proxy.
+// It resolves the saved session on each call, so a login from the UI takes
+// effect at once, and it omits the CLI "using saved session" line on each poll.
+func NewConsoleProxyClient() (*ConsoleClient, error) {
+	return newConsoleClient("", false)
+}
+
+func newConsoleClient(serverURL string, logSaved bool) (*ConsoleClient, error) {
 	serverURL = strings.TrimRight(serverURL, "/")
 	if serverURL != "" {
 		if err := validateConsoleBaseURL(serverURL); err != nil {
@@ -134,7 +145,7 @@ func NewConsoleClient(serverURL string) (*ConsoleClient, error) {
 		}
 	}
 
-	info, err := resolveConsoleSession(serverURL)
+	info, err := resolveConsoleSession(serverURL, logSaved)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +167,7 @@ func NewConsoleClient(serverURL string) (*ConsoleClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	if info.Token == "" {
+	if info.Token == "" && logSaved {
 		log.Printf("no saved token for %s; the request is unauthenticated", consoleURL)
 	}
 
@@ -251,22 +262,22 @@ func validateConsoleBaseURL(rawURL string) error {
 // server URL, which is the tunnel endpoint agent and connect resolve. A host
 // with no saved entry stays unauthenticated instead of borrowing another host's
 // token.
-func resolveConsoleSession(consoleURL string) (*SessionInfo, error) {
+func resolveConsoleSession(consoleURL string, logSaved bool) (*SessionInfo, error) {
 	if consoleURL == "" {
-		return ResolveSession("", "console")
+		return resolveSession("", "", "console", logSaved)
 	}
 	_, storedServer, _, _, err := auth.LoadSession(consoleURL)
 	if err != nil {
 		// An unreadable session file holds no token, so no refresh can run and
 		// the plain resolve cannot rewrite anything.
-		return ResolveSession(consoleURL, "console")
+		return resolveSession(consoleURL, "", "console", logSaved)
 	}
 	if storedServer == "" {
 		return &SessionInfo{URL: consoleURL}, nil
 	}
 	// The log shows the console base, while the session identity and any
 	// refresh write-back stay on the stored tunnel URL.
-	return resolveSessionWithDisplay(storedServer, consoleURL, "console")
+	return resolveSessionWithDisplay(storedServer, consoleURL, "console", logSaved)
 }
 
 // ListAgents returns the agents the current session can reach.
@@ -351,6 +362,15 @@ func (c *ConsoleClient) Invoke(ctx context.Context, agentID, moduleID string, re
 		body = bytes.NewReader(req.Body)
 	}
 	return c.do(ctx, req.Method, "/modules/invoke/"+url.PathEscape(agentID)+"/"+url.PathEscape(moduleID)+opPath, header, body)
+}
+
+// Do sends one request to a console API path relative to /api/v1. The response
+// body stays open for the caller to stream and close.
+func (c *ConsoleClient) Do(ctx context.Context, method, path string, header http.Header, body io.Reader) (*http.Response, error) {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return nil, errors.New("console path must start with a single slash")
+	}
+	return c.do(ctx, method, path, header, body)
 }
 
 // getJSON performs a GET and decodes a 200 JSON answer.

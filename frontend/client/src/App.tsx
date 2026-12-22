@@ -1,14 +1,19 @@
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import {
   ThemeProvider, createTheme, CssBaseline, Box, AppBar, Toolbar, Typography,
   Button, Tab, Tabs, Alert, Snackbar, Dialog, DialogTitle, DialogContent, Chip,
 } from '@mui/material';
+import TerminalIcon from '@mui/icons-material/Terminal';
+import DesktopWindowsIcon from '@mui/icons-material/DesktopWindows';
 import { httpBridge } from './bridge';
 import type { SessionDTO } from './types';
 import LoginForm from './LoginForm';
 import AgentPage from './AgentPage';
 import ConnectPage from './ConnectPage';
 import ModulesPage from './ModulesPage';
+import CloudShellPage from '../../shared/shell/CloudShellPage';
+import RemoteDesktopPage from '../../shared/desktop/RemoteDesktopPage';
+import type { ConsoleSurface, ConnectedAgent } from '../../shared/surface';
 
 const theme = createTheme({
   palette: { mode: 'light' },
@@ -38,6 +43,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginOpen, setLoginOpen] = useState(false);
+  const [connectedAgents, setConnectedAgents] = useState<ConnectedAgent[]>([]);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -49,6 +55,45 @@ export default function App() {
   }, [bridge]);
 
   useEffect(() => { refreshSession(); }, [refreshSession]);
+
+  // Poll connected agents for the Shell and Desktop agent selectors while a
+  // saved session exists.
+  useEffect(() => {
+    if (!session) {
+      setConnectedAgents([]);
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const res = await bridge.fetchConsole('/connected-agents');
+        if (res.ok && !cancelled) {
+          setConnectedAgents(await res.json());
+        }
+      } catch { /* ignore poll errors; the next poll retries */ }
+      if (!cancelled) {
+        timer = setTimeout(poll, 3000);
+      }
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [session, bridge]);
+
+  // Shared Shell and Desktop pages reach the console API through the local
+  // server, which forwards with the saved session token.
+  const consoleApi = useMemo<ConsoleSurface>(() => ({
+    fetch: async (path, init) => {
+      const res = await bridge.fetchConsole(path, init);
+      if (res.status === 401) {
+        setError('Console session expired — please log in again');
+      }
+      return res;
+    },
+  }), [bridge]);
 
   const handleLogin = async (server: string, tunnelServer: string, username: string, password: string, totpCode: string) => {
     try {
@@ -81,6 +126,8 @@ export default function App() {
             <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flexGrow: 1 }}>
               <Tab label="Agent" />
               <Tab label="Connect" />
+              <Tab label="Shell" icon={<TerminalIcon />} iconPosition="start" />
+              <Tab label="Desktop" icon={<DesktopWindowsIcon />} iconPosition="start" />
               <Tab label="Modules" />
             </Tabs>
             {session ? (
@@ -103,6 +150,12 @@ export default function App() {
           <ConnectPage bridge={bridge} />
         </TabPanel>
         <TabPanel value={tab} index={2}>
+          <CloudShellPage active={tab === 2} api={consoleApi} agents={connectedAgents} />
+        </TabPanel>
+        <TabPanel value={tab} index={3}>
+          {tab === 3 && <RemoteDesktopPage api={consoleApi} agents={connectedAgents} />}
+        </TabPanel>
+        <TabPanel value={tab} index={4}>
           <ModulesPage bridge={bridge} />
         </TabPanel>
       </Box>

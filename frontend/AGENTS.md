@@ -3,7 +3,7 @@
 Two React SPAs built with Vite + TypeScript + MUI v9:
 
 - **Console** (`frontend/console`) — admin management UI, Mercury Console light theme, served by `internal/consoleserver` via `litespaserver`.
-- **Client** (`frontend/client`) — end-user tunnel UI (login, agent, connect), served by `internal/clientserver` (`cli ui`).
+- **Client** (`frontend/client`) — end-user tunnel UI (login, agent, connect, Cloud Shell, Remote Desktop, modules), served by `internal/clientserver` (`cli ui`).
 
 Both are embedded into Go binaries via `go:embed`, in separate packages so server binaries never carry client assets (ADR-005).
 
@@ -41,6 +41,12 @@ frontend/
 │   ├── package.json
 │   └── vite.config.ts
 ├── shared/
+│   ├── surface.ts       # ConsoleSurface contract (console API fetch) + ConnectedAgent
+│   ├── sse.ts           # SSE frame parser shared by Shell and Desktop
+│   ├── shell/
+│   │   └── CloudShellPage.tsx  # Cloud Shell page (xterm.js, SSE-down + POST-up)
+│   ├── desktop/
+│   │   └── RemoteDesktopPage.tsx # Remote Desktop page (screenshot stream + input)
 │   └── modules/         # Module UI shared verbatim by both SPAs
 │       ├── api.ts       # Module surface contract: ModuleFetch, methods, summaries
 │       ├── ModulesPage.tsx    # Registry + detail + OpenAPI viewer
@@ -51,10 +57,11 @@ frontend/
 ## Dependencies
 
 - **MUI v9** (`@mui/material`, `@mui/icons-material`): Material UI components
-- **`frontend/shared/modules`**: the only code shared by both SPAs. It imports React and MUI **only** — `@doublefin/orca-ui` is a console dependency, so a shared component that reached for it would break the client build.
+- **`frontend/shared`**: code shared by both SPAs (`modules/`, `shell/`, `desktop/`, `surface.ts`, `sse.ts`). It imports React and MUI **only** — `@doublefin/orca-ui` is a console dependency, so a shared component that reached for it would break the client build.
+- **Shell and Desktop pages**: `frontend/shared/shell/CloudShellPage.tsx` and `frontend/shared/desktop/RemoteDesktopPage.tsx` take a `ConsoleSurface` (`{ fetch(path, init) }` relative to `/api/v1`) and the connected-agent list. The console adapter fetches `<base>/api/v1<path>` with the browser session bearer and logs out on 401; the `cli ui` adapter fetches `/api/v1<path>` on the local server, which proxies the console route with the saved session token (ADR-012). The console passes `active` for Shell (tab index) and mounts Desktop only while its tab is active.
 - **orca-ui** (`@doublefin/orca-ui`): Mercury Console UI kit (AdminTable, PageHeader, StatusPill, EmptyState)
 - **react-router**: Routing (peer dependency)
-- **xterm.js** (`@xterm/xterm`, `@xterm/addon-fit`): Terminal emulator for Cloud Shell
+- **xterm.js** (`@xterm/xterm`, `@xterm/addon-fit`): Terminal emulator for Cloud Shell (dependency of both SPAs and aliased in both vite configs because the shared page imports it)
 - **recharts** (`recharts`): Line charts for metrics visualization (throughput, latency)
 - **qrcode.react** (`qrcode.react`): QR code rendering for TOTP setup
 
@@ -68,7 +75,7 @@ Output goes to `frontend/console/dist/`, which is embedded by `frontend.go`.
 `dist/` is a committed build artifact, so rebuild it whenever `src/` changes —
 `task ci` now rebuilds it and fails on any drift against the committed bundle.
 
-Both vite configs alias `react`, `react-dom`, `@mui/material`, and `@mui/icons-material` to the project's own `node_modules`. `../shared` sits outside each project root, so Node resolution from there cannot find those packages; symlinking the directory instead would let Rollup resolve a second React copy and break hooks. Add any new shared import to that alias list.
+Both vite configs alias `react`, `react-dom`, `@mui/material`, `@mui/icons-material`, `@xterm/xterm`, and `@xterm/addon-fit` to the project's own `node_modules`. `../shared` sits outside each project root, so Node resolution from there cannot find those packages; symlinking the directory instead would let Rollup resolve a second React copy and break hooks. Add any new shared import to that alias list.
 
 `fe:build` also runs the esbuild enum-miscompile guard (see RCA-001): it
 self-tests its own regex, then fails closed if `dist/assets/` holds no JS or
@@ -85,10 +92,12 @@ overrides. The server strips the prefix via `--console-prefix` (default
 
 ## Client SPA
 
-The client UI (`frontend/client`) is a three-tab app (Agent, Connect, Modules) with a login dialog. Pages contain no transport logic: they call the `Bridge` interface (`types.ts`), implemented by `httpBridge` (`cli ui`).
+The client UI (`frontend/client`) is a five-tab app (Agent, Connect, Shell, Desktop, Modules) with a login dialog. Pages contain no transport logic: they call the `Bridge` interface (`types.ts`), implemented by `httpBridge` (`cli ui`).
+
+- **Shell and Desktop**: shared pages from `frontend/shared` (ADR-012), fed by `bridge.fetchConsole(path, init)` → `/api/v1<path>` on the local server. The server's console proxy forwards the ten shell/remoteapp/catalog routes with the saved session token; `fetchConsole` has no client-side timeout because SSE streams stay open. `/api/v1/connected-agents` is polled every 3 s while a saved session exists. Shell stays mounted with `active={tab === 2}`; Desktop mounts only while `tab === 3` so leaving the tab disconnects it.
 
 - **Auth**: the launch secret arrives in the URL fragment, moves to `sessionStorage`, and is sent as `Authorization: Bearer` on every `/api` request. A fresh fragment always wins over stored state. Fetches carry a 10 s abort timeout (30 s for logout, which tears down runtimes server-side).
-- **State**: both tab panels stay mounted (hidden) so config survives tab switches; AgentPage seeds its form from a running agent's status once. Status polls every 5 s; runtime errors (`error` field on the DTOs) render as alerts.
+- **State**: Agent, Connect, Shell, and Modules panels stay mounted (hidden) so config survives tab switches; Desktop mounts only while its tab is active. AgentPage seeds its form from a running agent's status once. Status polls every 5 s; runtime errors (`error` field on the DTOs) render as alerts.
 - **Build**: `task client:install && task client:build`; CI runs `client:ci-build` + `client:dist-drift`. `dist/` is committed — rebuild and commit it whenever `src/` changes. `build.target` is `es2022` (same enum-miscompile constraint as the console, see docs/rca/001).
 - **Base path**: `/` (the client server serves at root, unlike the console's `/console`).
 - **No frontend tests** (project policy): validate with build + typecheck; browser e2e only with explicit permission.
@@ -111,6 +120,10 @@ The client UI (`frontend/client`) is a three-tab app (Agent, Connect, Modules) w
 - **Shell**: Cloud Shell (same as admin)
 - **Desktop**: same as admin
 - **Modules**: same shared registry and workbench (user-scoped agents)
+
+### Client (`cli ui`) (5 tabs)
+- **Agent**, **Connect**, **Modules**: local tunnel management
+- **Shell** and **Desktop**: the same shared pages as the console tabs, proxied through the local server with the saved session
 
 ## Key Features
 
@@ -180,7 +193,7 @@ cURL snippets are surface-specific on purpose: the console composes `<origin><ba
 * Always rebuild `dist/` before committing changes that touch `src/` — CI enforces it with `task fe:build` + `git diff --exit-code -- frontend/console/dist`.
 * `/assets/**` is served by the dedicated handler, not by `litespaserver.Config.StaticPaths`; anything registered after the SPA catch-all silently returns `index.html`.
 * Use theme tokens instead of raw hex colors.
-* Use orca-ui kit components (AdminTable, PageHeader, StatusPill, EmptyState) for consistency — except inside `frontend/shared/modules`, which must stay on plain MUI so the client SPA can build it.
+* Use orca-ui kit components (AdminTable, PageHeader, StatusPill, EmptyState) for consistency — except inside `frontend/shared` (`modules/`, `shell/`, `desktop/`), which must stay on plain MUI so the client SPA can build it.
 * Both bundles are committed: rebuild `frontend/console/dist` **and** `frontend/client/dist` whenever shared or surface sources change.
 * Shell SSE uses `fetch` ReadableStream (not `EventSource`) to control auth headers.
 * Binary terminal output must go through `Uint8Array` to avoid UTF-8 corruption of ANSI escape sequences.

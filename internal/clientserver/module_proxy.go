@@ -50,7 +50,7 @@ func (s *Server) handleModuleProxy(w http.ResponseWriter, r *http.Request) {
 	// agent, and a server deadline that starts before the proxy dial would cut a
 	// valid late response. Clear both deadlines for this request only; the
 	// launch-secret boundary and the module's exchange deadline still bound it.
-	clearModuleDeadlines(w)
+	clearProxyDeadlines(w)
 
 	target, err := moduleProxyTarget()
 	if err != nil {
@@ -95,11 +95,11 @@ func flush(w http.ResponseWriter) {
 	}
 }
 
-// clearModuleDeadlines removes the server-wide read and write deadlines for the
-// lifetime of one module proxy request. ResponseController follows the
+// clearProxyDeadlines removes the server-wide read and write deadlines for the
+// lifetime of one streaming proxy request. ResponseController follows the
 // statusWriter's Unwrap to the real connection; an unsupported writer is not
 // fatal, but it means the server defaults remain in force.
-func clearModuleDeadlines(w http.ResponseWriter) {
+func clearProxyDeadlines(w http.ResponseWriter) {
 	rc := http.NewResponseController(w)
 	if err := rc.SetReadDeadline(time.Time{}); err != nil {
 		log.Printf("api: module proxy: clear read deadline: %v", err)
