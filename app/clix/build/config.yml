@@ -30,9 +30,9 @@ dev_mode:
       - "*.ts"
     git_ignore: true
   executes:
+    # Regenerates frontend/bindings and icons via the build task; no separate
+    # binding step belongs here.
     - cmd: wails3 build DEV=true
-      type: blocking
-    - cmd: wails3 generate bindings -clean=true
       type: blocking
     - cmd: wails3 task dev:frontend
       type: background

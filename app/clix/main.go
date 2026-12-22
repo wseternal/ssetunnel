@@ -1,12 +1,18 @@
 package main
 
 import (
-	"embed"
+	_ "embed"
 	"fmt"
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	clientassets "github.com/wseternal/ssetunnel/frontend/client"
+)
+
+// Version and GitSHA are injected at build time via ldflags.
+var (
+	Version = "dev"
+	GitSHA  = "unknown"
 )
 
 //go:embed build/appicon.png
@@ -92,7 +98,7 @@ func main() {
 		Height: 768,
 	})
 
-	log.Printf("clix: starting desktop app")
+	log.Printf("clix: starting desktop app (version %s, commit %s)", Version, GitSHA)
 
 	app.OnShutdown(func() {
 		log.Printf("clix: shutting down")
