@@ -4,6 +4,10 @@
 
 Accepted. Implemented for the CLI and browser surfaces.
 
+Amended (PR #111): the separate native desktop surface was removed. `cli ui`
+is the sole client UI; it already covers the same client workflows without
+maintaining a second shell and binding stack.
+
 ## Context
 
 The original `ssetunnel` binary combined server, agent, connect, probe, module, and login commands into one executable. Operators deploying only the tunnel server had to ship the full binary including client workflows.

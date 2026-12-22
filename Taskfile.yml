@@ -50,7 +50,7 @@ tasks:
     desc: Format-check, vet, race-test, and build the codebase
     cmds:
       - |
-        unformatted=$(gofmt -l cmd internal sdk examples migrations frontend/console.go frontend/client/assets.go)
+        unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
         if [ -n "$unformatted" ]; then
           echo "These files need gofmt:"
           echo "$unformatted"
