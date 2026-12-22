@@ -1,6 +1,7 @@
 package clientapp
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -32,38 +33,53 @@ type SessionInfo struct {
 	DefaultAgent string
 }
 
+// Sentinels for session resolution failures that require a fresh login.
+// The wrapped error text keeps the CLI's existing messages unchanged.
+var (
+	// ErrLoginRequired marks a missing or unreadable saved session.
+	ErrLoginRequired = errors.New("--server is required")
+	// ErrSessionExpired marks a saved session that expired and could not be
+	// refreshed.
+	ErrSessionExpired = errors.New("session expired and refresh failed")
+)
+
 // ResolveSession resolves the server URL and session token.
 // If serverURL is set, it uses it and loads the matching token.
 // If serverURL is empty, it loads the first saved session.
 // Proactively refreshes the token if it is near expiration.
 func ResolveSession(serverURL, prefix string) (*SessionInfo, error) {
-	return resolveSession(serverURL, "", prefix)
+	return resolveSession(serverURL, "", prefix, true)
 }
 
 // resolveSessionWithDisplay resolves a session and uses displayURL in the
 // saved-session log. The display URL never becomes the session identity, so a
 // refresh still writes back to serverURL.
-func resolveSessionWithDisplay(serverURL, displayURL, prefix string) (*SessionInfo, error) {
-	return resolveSession(serverURL, displayURL, prefix)
+func resolveSessionWithDisplay(serverURL, displayURL, prefix string, logSaved bool) (*SessionInfo, error) {
+	return resolveSession(serverURL, displayURL, prefix, logSaved)
 }
 
-func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) {
+// resolveSession resolves a session. logSaved controls the per-call
+// "using saved session" line: a long-running server proxy silences it so each
+// proxied poll does not repeat the line.
+func resolveSession(serverURL, displayURL, prefix string, logSaved bool) (*SessionInfo, error) {
 	serverURL = strings.TrimRight(serverURL, "/")
 	token, resolvedServer, consoleURL, expiresAt, sessErr := auth.LoadSession(serverURL)
 
 	url := serverURL
 	if url == "" {
 		if sessErr != nil {
-			return nil, fmt.Errorf("--server is required (failed to load saved session: %w); run login first", sessErr)
+			return nil, fmt.Errorf("%w (failed to load saved session: %w); run login first", ErrLoginRequired, sessErr)
 		}
 		if resolvedServer != "" {
 			url = resolvedServer
 			if displayURL == "" {
 				displayURL = url
 			}
-			log.Printf("%s: using saved session for %s", prefix, displayURL)
+			if logSaved {
+				log.Printf("%s: using saved session for %s", prefix, displayURL)
+			}
 		} else {
-			return nil, fmt.Errorf("--server is required (no saved session found; run login first)")
+			return nil, fmt.Errorf("%w (no saved session found; run login first)", ErrLoginRequired)
 		}
 	} else {
 		if displayURL == "" {
@@ -71,7 +87,7 @@ func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) 
 		}
 		if sessErr != nil {
 			log.Printf("%s: warning: failed to load session for %s: %v (proceeding without saved token)", prefix, displayURL, sessErr)
-		} else if token != "" {
+		} else if token != "" && logSaved {
 			log.Printf("%s: using saved session for %s", prefix, displayURL)
 		}
 	}
@@ -96,7 +112,7 @@ func resolveSession(serverURL, displayURL, prefix string) (*SessionInfo, error) 
 				token = tok2
 				log.Printf("%s: token was refreshed by another process", prefix)
 			} else if remaining < 0 {
-				return nil, fmt.Errorf("session expired and refresh failed: %w; run login to re-authenticate", refreshErr)
+				return nil, fmt.Errorf("%w: %w; run login to re-authenticate", ErrSessionExpired, refreshErr)
 			} else {
 				log.Printf("%s: warning: token refresh failed: %v (continuing with current token)", prefix, refreshErr)
 			}

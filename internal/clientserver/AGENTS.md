@@ -7,7 +7,7 @@ Secured local HTTP server behind `cli ui`. Serves the embedded client SPA (`fron
 - Loopback-only bind: `validateLoopbackListen` rejects non-loopback `--listen` before the listener opens. The Host check is NOT a compensating control — non-browser clients control their Host header.
 - 32-byte random launch secret per invocation, delivered in the URL fragment; constant-time Bearer comparison on every `/api` request.
 - Exact Host check (`127.0.0.1`, `localhost`, `::1`) via `net.SplitHostPort` (bracketed IPv6 safe). Origin check: http scheme + loopback hostname + matching port.
-- `securityHeaders` wraps the whole router (above mux) so every response class — including mux 404/405/301 — carries CSP `default-src 'self'`, `nosniff`, `DENY`, `no-referrer`, `no-store`. Handlers may override individual values.
+- `securityHeaders` wraps the whole router (above mux) so every response class — including mux 404/405/301 — carries CSP `default-src 'self'` (plus `img-src 'self' data:` for Remote Desktop screenshot frames), `nosniff`, `DENY`, `no-referrer`, `no-store`. Handlers may override individual values.
 - The SPA is served by dedicated handlers, NOT litespaserver: `serveIndex` (document read once at startup) and `serveAsset` (content-hashed, `immutable`, ETag/304, containment-checked). litespaserver `Set()`s its own headers over outer wrappers and puts `no-store` on hashed assets.
 - 64 KiB JSON body limit (413), server timeouts, `DisableGeneralOptionsHandler` (OPTIONS * answered inside the header contract).
 - No passwords/tokens in DTOs; login errors are status-only; `uiError` translates CLI-shaped workflow errors, strips control characters, caps length.
@@ -29,10 +29,20 @@ Secured local HTTP server behind `cli ui`. Serves the embedded client SPA (`fron
 - Request: credentials, hop-by-hop, forwarding, browser Fetch Metadata, the override header, and `Accept-Encoding` are stripped before forwarding.
 - Response: `moduleapi.CopyResponseHeaders` (allowlist, no `cache-control`), then the body is streamed with a 32 KiB flush cadence so a long module response renders as it arrives. Errors surface as `502` (upstream failure) or `503` (no usable endpoint).
 
+## Console API Proxy
+
+`/api/v1/shell/*`, `/api/v1/remoteapp/*`, `/api/v1/connected-agents`, `/api/v1/agent-logs`, and `/api/v1/metrics/agents` are served by the shared Shell and Desktop pages (ADR-012). `console_proxy.go` forwards them to the console API with the saved session token; the browser never receives that token.
+
+- Routes: an explicit allowlist registered in `api.go` under the authenticated `/api` subrouter — `/v1/shell/connect` (GET), `/v1/shell/connect-up` (POST), `/v1/shell/resize` (POST), `/v1/shell/sessions` (GET), `/v1/shell/sessions/delete` (POST), `/v1/remoteapp/connect` (GET), `/v1/remoteapp/connect-up` (POST), `/v1/connected-agents` (GET), `/v1/agent-logs` (GET), `/v1/metrics/agents` (GET). There is no prefix passthrough; any other console route is `404`.
+- Session: `clientapp.NewConsoleProxyClient()` resolves the saved session on every request (a UI login takes effect at once) and silences the per-call "using saved session" log line. `ConsoleClient.Do` adds the bearer, sets the correlation header, refuses redirects, and requires a single-slash path. A missing/unreadable saved session (`clientapp.ErrLoginRequired`) or an expired-and-unrefreshable one (`clientapp.ErrSessionExpired`) answers `401 console session expired` so the client clears its stale session state; other resolution failures answer `503`.
+- Headers: request allowlist is `Content-Type`, `X-SSET-Session` only — the launch secret, cookies, Origin, and Fetch Metadata stay local. Response allowlist is `Content-Type`, `X-SSET-Session`, `X-SSET-Shell-Session`, `X-SSET-Heartbeat-Ms`; `Cache-Control` stays `no-store` from the security wrapper.
+- Streaming: `handleConsoleProxy` clears the server's read and write deadlines with `clearProxyDeadlines` (shared with the module proxy), passes the console status through, and streams with `moduleapi.CopyStream` (flush per write). Transport failure is `502`; expected client aborts (`r.Context()` canceled / `context.Canceled`) are not logged as errors.
+- Polling: `/api/v1/connected-agents`, `/api/v1/metrics/agents`, and `/api/v1/shell/sessions` are in `pollingPaths`.
+
 ## Rules
 
 * `statusWriter` forwards `Flush` and `Unwrap` (for `http.ResponseController`) because the module proxy streams. It is still package-local: never copy it to `consoleserver`, whose SSE handlers assert `http.Flusher` on the original writer.
-* The client server's `WriteTimeout` (30 s) bounds forwarded module responses; the proxy cannot outlive it.
+* The client server's `WriteTimeout` (30 s) bounds forwarded responses unless the proxy clears the deadlines via `http.NewResponseController` (both the module and console proxies do).
 * Route order: `/api` subrouter (auth) → `/assets/` → bare `/assets` 404 → SPA catch-all last.
 * The launch secret comes from `URL()`'s fragment; there is no secret override knob.
 * Regression tests (`runtime_test.go`, `server_test.go`) use the real `Serve` boundary and an httptest tunnel stub; the test HOME must be short (macOS unix-socket path limit).

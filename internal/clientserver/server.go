@@ -124,9 +124,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	srv := &http.Server{
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
-		// Ordinary API calls are bounded here; the module proxy clears both
-		// whole-request deadlines per request so a valid long module exchange is
-		// bounded only by the agent's module timeout.
+		// Ordinary API calls are bounded here; the module and console proxies
+		// clear both whole-request deadlines per request so long streams are
+		// bounded only by their upstreams.
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -300,7 +300,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; form-action 'self'; base-uri 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; form-action 'self'; base-uri 'self'")
 		h.Set("Cache-Control", "no-store")
 		if r.URL.Path == "*" {
 			h.Set("Allow", "OPTIONS, GET, HEAD")

@@ -132,6 +132,23 @@ export const httpBridge: Bridge = {
     });
   },
 
+  async fetchConsole(path: string, init?: RequestInit): Promise<Response> {
+    const secret = getSecret();
+    const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined) };
+    if (secret) {
+      headers['Authorization'] = `Bearer ${secret}`;
+    }
+    // Paths are relative to `/api/v1`. The local server serves the console
+    // proxy under that prefix and forwards to the console with the saved
+    // session. No timeout: Shell and Desktop streams stay open.
+    return fetch(`/api/v1${path}`, {
+      method: init?.method || 'GET',
+      headers,
+      body: init?.body,
+      signal: init?.signal,
+    });
+  },
+
   async getConnectInstances(): Promise<ConnectStatus[]> {
     return apiFetch<ConnectStatus[]>('/connect/list');
   },

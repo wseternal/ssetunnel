@@ -14,7 +14,7 @@ const base = '/';
 // there cannot find its dependencies. Alias its imports back into this
 // project's node_modules — symlinking the directory instead would let Rollup
 // resolve a second React copy and break hooks.
-const sharedDeps = ['react', 'react-dom', '@mui/material', '@mui/icons-material'];
+const sharedDeps = ['react', 'react-dom', '@mui/material', '@mui/icons-material', '@xterm/xterm', '@xterm/addon-fit'];
 const sharedAlias = sharedDeps.map((pkg) => ({
   find: new RegExp(`^${pkg}(/.*)?$`),
   replacement: `${resolve(projectDir, 'node_modules', pkg)}$1`,

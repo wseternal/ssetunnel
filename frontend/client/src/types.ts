@@ -66,6 +66,13 @@ export interface Bridge {
   /** Fetches a module surface path; the adapter attaches its own credentials. */
   fetchModule(path: string, init?: ModuleFetchInit): Promise<Response>;
 
+  /**
+   * Fetches a console API path relative to `/api/v1` (for example
+   * `/shell/connect?...`). The local server forwards to the console API with
+   * the saved session token; the adapter attaches its own credentials.
+   */
+  fetchConsole(path: string, init?: RequestInit): Promise<Response>;
+
   getConnectInstances(): Promise<ConnectStatus[]>;
   startConnect(name: string, cfg: ConnectConfig): Promise<void>;
   stopConnect(name: string): Promise<void>;

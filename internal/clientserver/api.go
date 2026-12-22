@@ -39,6 +39,21 @@ func (s *Server) registerAPIRoutes(r *mux.Router) {
 	// this authenticated server, which forwards to the agent's loopback API
 	// (the same shape the console serves through the tunnel).
 	r.PathPrefix("/v1/modules").HandlerFunc(s.handleModuleProxy)
+
+	// Console shell, desktop, and catalog routes used by the shared Shell and
+	// Desktop pages. The local server forwards them to the console API with
+	// the saved session token. The list is explicit: no other console route
+	// is reachable from the browser.
+	r.HandleFunc("/v1/shell/connect", s.handleConsoleProxy).Methods("GET")
+	r.HandleFunc("/v1/shell/connect-up", s.handleConsoleProxy).Methods("POST")
+	r.HandleFunc("/v1/shell/resize", s.handleConsoleProxy).Methods("POST")
+	r.HandleFunc("/v1/shell/sessions", s.handleConsoleProxy).Methods("GET")
+	r.HandleFunc("/v1/shell/sessions/delete", s.handleConsoleProxy).Methods("POST")
+	r.HandleFunc("/v1/remoteapp/connect", s.handleConsoleProxy).Methods("GET")
+	r.HandleFunc("/v1/remoteapp/connect-up", s.handleConsoleProxy).Methods("POST")
+	r.HandleFunc("/v1/connected-agents", s.handleConsoleProxy).Methods("GET")
+	r.HandleFunc("/v1/agent-logs", s.handleConsoleProxy).Methods("GET")
+	r.HandleFunc("/v1/metrics/agents", s.handleConsoleProxy).Methods("GET")
 }
 
 func readJSON(r *http.Request, v any) error {
@@ -346,8 +361,11 @@ func (s *Server) handleConnectRestart(w http.ResponseWriter, r *http.Request) {
 // pollingPaths are GET endpoints the frontend polls on a timer.
 // Logging them would flood the terminal with repetitive lines.
 var pollingPaths = map[string]bool{
-	"/api/agent/status": true,
-	"/api/connect/list": true,
+	"/api/agent/status":        true,
+	"/api/connect/list":        true,
+	"/api/v1/connected-agents": true,
+	"/api/v1/metrics/agents":   true,
+	"/api/v1/shell/sessions":   true,
 }
 
 // statusWriter records the response status so requestLogging can report it.
