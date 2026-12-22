@@ -1,9 +1,9 @@
 version: '3'
 
 # Hand-maintained task surface for the Clix desktop app, modeled on
-# githubx/Taskfile.yml. The Wails-generated per-platform Taskfile tree
-# (build/Taskfile.yml, build/darwin, build/windows, linux/) was removed: it
-# exposed ~150 namespaced tasks (darwin:create:dmg, windows:create:msix:package,
+# githubx/Taskfile.yml. Do not add the Wails-generated per-platform Taskfile
+# tree (build/Taskfile.yml, build/darwin, build/windows, linux/): it exposes
+# ~150 namespaced tasks (darwin:create:dmg, windows:create:msix:package,
 # common:frontend:dev:pnpm, …) for packaging targets this app never ships.
 # The packaging we do ship is spelled out below.
 
@@ -339,9 +339,9 @@ tasks:
       - bun install
 
   build:frontend:
-    # Parallel deps (universal builds) would otherwise race: one regenerates
-    # frontend/bindings (-clean deletes it first) while the other's bundler is
-    # reading it, failing with 'Could not resolve "./bindings/<pkg>"' (#4637).
+    # Universal builds call this task concurrently from parallel deps; run: once
+    # serializes bindings/icon generation and the Vite build so the deps do not
+    # race on the same output directories.
     run: once
     dir: ../../frontend/client
     sources:
