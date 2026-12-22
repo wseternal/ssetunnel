@@ -163,7 +163,7 @@ func TestPipe_ReadDeadline(t *testing.T) {
 }
 
 func TestPipe_WriteDeadline(t *testing.T) {
-	p := NewPipe(1) // capacity 1
+	p := NewPipe(1)      // capacity 1
 	p.Write([]byte("x")) //nolint:errcheck  // fill it
 
 	p.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))

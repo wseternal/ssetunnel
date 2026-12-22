@@ -142,7 +142,7 @@ func TestReadControlMessage_TruncatedLength(t *testing.T) {
 func TestReadControlMessage_TruncatedPayload(t *testing.T) {
 	var buf bytes.Buffer
 	buf.Write([]byte{0, 0, 0, 100}) // claims 100 bytes
-	buf.Write([]byte("short"))       // only 5 bytes available
+	buf.Write([]byte("short"))      // only 5 bytes available
 	_, err := ReadControlMessage(&buf)
 	if err == nil {
 		t.Fatal("expected error for truncated payload")

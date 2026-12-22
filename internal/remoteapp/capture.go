@@ -23,7 +23,7 @@ const defaultMaxFPS = 1
 
 // minFPS and maxFPS bound the user-adjustable streaming FPS range.
 const (
-	minFPS = 1
+	minFPS      = 1
 	maxFPSLimit = 30
 )
 

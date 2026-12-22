@@ -54,7 +54,7 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           echo "${VERSION#v}" > version.txt
-          task go:release
+          task release
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

@@ -252,4 +252,3 @@ func (ds *DataStore) errorResponse(requestID, message string) *mux.ControlMessag
 		Payload:  payload,
 	}
 }
-

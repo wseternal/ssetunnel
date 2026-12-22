@@ -3,7 +3,7 @@
 Two React SPAs built with Vite + TypeScript + MUI v9:
 
 - **Console** (`frontend/console`) — admin management UI, Mercury Console light theme, served by `internal/consoleserver` via `litespaserver`.
-- **Client** (`frontend/client`) — end-user tunnel UI (login, agent, connect), served by `internal/clientserver` (`cli ui`) and the Clix desktop app.
+- **Client** (`frontend/client`) — end-user tunnel UI (login, agent, connect), served by `internal/clientserver` (`cli ui`).
 
 Both are embedded into Go binaries via `go:embed`, in separate packages so server binaries never carry client assets (ADR-005).
 
@@ -27,7 +27,7 @@ frontend/
 ├── client/
 │   ├── dist/           # Built assets (committed for go:embed)
 │   ├── src/
-│   │   ├── App.tsx          # Tabs + login dialog + bridge selection
+│   │   ├── App.tsx          # Tabs + login dialog
 │   │   ├── main.tsx         # Entry point
 │   │   ├── AgentPage.tsx    # Agent config + lifecycle
 │   │   ├── ConnectPage.tsx  # Named connect instances
@@ -35,7 +35,6 @@ frontend/
 │   │   ├── LoginForm.tsx    # Server dropdowns + TOTP check
 │   │   ├── ServerURLField.tsx # Saved-session URL autocomplete
 │   │   ├── bridge.ts        # HTTP bridge (launch-secret auth)
-│   │   ├── wails.ts         # Wails adapter (null until bindings exist)
 │   │   └── types.ts         # Transport-neutral Bridge contract + DTOs
 │   ├── assets.go       # go:embed ClientWebRootFs (package client)
 │   ├── index.html
@@ -86,7 +85,7 @@ overrides. The server strips the prefix via `--console-prefix` (default
 
 ## Client SPA
 
-The client UI (`frontend/client`) is a three-tab app (Agent, Connect, Modules) with a login dialog. Pages contain no transport logic: they call the `Bridge` interface (`types.ts`), implemented by `httpBridge` (browser, `cli ui`) and — once Wails bindings exist — `wailsBridge` (desktop).
+The client UI (`frontend/client`) is a three-tab app (Agent, Connect, Modules) with a login dialog. Pages contain no transport logic: they call the `Bridge` interface (`types.ts`), implemented by `httpBridge` (`cli ui`).
 
 - **Auth**: the launch secret arrives in the URL fragment, moves to `sessionStorage`, and is sent as `Authorization: Bearer` on every `/api` request. A fresh fragment always wins over stored state. Fetches carry a 10 s abort timeout (30 s for logout, which tears down runtimes server-side).
 - **State**: both tab panels stay mounted (hidden) so config survives tab switches; AgentPage seeds its form from a running agent's status once. Status polls every 5 s; runtime errors (`error` field on the DTOs) render as alerts.

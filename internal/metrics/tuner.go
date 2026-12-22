@@ -10,18 +10,18 @@ import (
 
 // Tuner parameter bounds (from spec).
 const (
-	minBatchSize   = 4 << 10  // 4 KiB floor
-	maxBatchSize   = 1 << 20  // 1 MiB ceiling (server max)
-	minConcurrency = 1        // serial
-	maxConcurrency = 4        // server max
+	minBatchSize   = 4 << 10 // 4 KiB floor
+	maxBatchSize   = 1 << 20 // 1 MiB ceiling (server max)
+	minConcurrency = 1       // serial
+	maxConcurrency = 4       // server max
 )
 
 // Tuner thresholds (from spec).
 const (
-	saturationThreshold    = 0.80  // increase batch if throughput > 80% of ceiling
-	undersaturationThresh  = 0.30  // decrease batch if throughput < 30% of ceiling
-	latencyThresholdMs     = 500.0 // increase concurrency if p95 > 500ms
-	errorRateHighThreshold = 0.05  // decrease concurrency if error rate > 5%
+	saturationThreshold    = 0.80          // increase batch if throughput > 80% of ceiling
+	undersaturationThresh  = 0.30          // decrease batch if throughput < 30% of ceiling
+	latencyThresholdMs     = 500.0         // increase concurrency if p95 > 500ms
+	errorRateHighThreshold = 0.05          // decrease concurrency if error rate > 5%
 	lowBandwidthThreshold  = 100 * 1024.0  // enable gzip if < 100 KB/s
 	highBandwidthThreshold = 1024 * 1024.0 // disable gzip if > 1 MB/s
 )
@@ -37,10 +37,10 @@ type AutoTuner struct {
 	pushFn    func(agentID string, params TransportParams) error
 	interval  time.Duration
 
-	mu           sync.Mutex
-	lastDecision map[string]time.Time          // per-agent cooldown
-	underSat     map[string]int                // consecutive undersaturation count
-	currentParams map[string]TransportParams    // last pushed params per agent
+	mu            sync.Mutex
+	lastDecision  map[string]time.Time       // per-agent cooldown
+	underSat      map[string]int             // consecutive undersaturation count
+	currentParams map[string]TransportParams // last pushed params per agent
 }
 
 // NewAutoTuner creates an AutoTuner that evaluates agents every interval.

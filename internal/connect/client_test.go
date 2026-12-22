@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
+	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 	"github.com/wseternal/ssetunnel/internal/auth"
 	"github.com/wseternal/ssetunnel/internal/connect"
 	"github.com/wseternal/ssetunnel/internal/mux"
 	"github.com/wseternal/ssetunnel/internal/server"
 	"github.com/wseternal/ssetunnel/migrations"
-	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 )
 
 func TestConnectClient_LocalPortMode(t *testing.T) {

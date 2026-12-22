@@ -20,10 +20,10 @@ import (
 
 // IPC errors.
 var (
-	ErrIPCNotAuthenticated = errors.New("ipc: peer not authenticated")
+	ErrIPCNotAuthenticated  = errors.New("ipc: peer not authenticated")
 	ErrIPCInvalidCredential = errors.New("ipc: invalid launch credential")
-	ErrIPCModuleNotFound   = errors.New("ipc: module not found")
-	ErrIPCClosed           = errors.New("ipc: server closed")
+	ErrIPCModuleNotFound    = errors.New("ipc: module not found")
+	ErrIPCClosed            = errors.New("ipc: server closed")
 )
 
 // IPCServer manages the local IPC endpoint for module registration and
@@ -32,8 +32,8 @@ var (
 type IPCServer struct {
 	mu         sync.RWMutex
 	listener   net.Listener
-	credential string   // random token for authenticating module processes
-	endpoint   string   // IPC endpoint path for dialing new connections
+	credential string // random token for authenticating module processes
+	endpoint   string // IPC endpoint path for dialing new connections
 	modules    map[string]*Registration
 	closed     bool
 	ctx        context.Context
@@ -70,14 +70,14 @@ type IPCServer struct {
 
 // Registration represents a live module registration from a connected process.
 type Registration struct {
-	ModuleID        string
-	ServiceName     string
-	Version         string
-	Revision        string
-	Health          string
-	Conn            net.Conn // the control connection to the module process
-	InvEndpoint     string   // invocation socket endpoint for fresh connections per invocation
-	OpenAPIYAML     []byte   // OpenAPI spec sent by the module (may be nil)
+	ModuleID    string
+	ServiceName string
+	Version     string
+	Revision    string
+	Health      string
+	Conn        net.Conn // the control connection to the module process
+	InvEndpoint string   // invocation socket endpoint for fresh connections per invocation
+	OpenAPIYAML []byte   // OpenAPI spec sent by the module (may be nil)
 }
 
 // NewIPCServer creates a new IPC server. The launch credential is read from

@@ -1,6 +1,6 @@
 # Client Workflows
 
-Transport-neutral client workflows shared by every surface: CLI foreground, CLI service, browser API (`internal/clientserver`), and (once wired) the Clix desktop app. No HTTP-handler or flag-parsing code here.
+Transport-neutral client workflows shared by every surface: CLI foreground, CLI service, and browser API (`internal/clientserver`). No HTTP-handler or flag-parsing code here.
 
 ## API
 

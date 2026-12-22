@@ -317,10 +317,10 @@ func TestSessionKey_EdgeCases(t *testing.T) {
 	}{
 		{"https://example.com/sse", "example.com"},
 		{"http://example.com:8080", "example.com"},
-		{"example.com:8080", "example.com"},          // no scheme
-		{"http://[::1]:8080", "::1"},                 // IPv6
-		{"", ""},                                    // empty
-		{"not-a-url", "not-a-url"},                  // no scheme, no colon — falls through as raw
+		{"example.com:8080", "example.com"}, // no scheme
+		{"http://[::1]:8080", "::1"},        // IPv6
+		{"", ""},                            // empty
+		{"not-a-url", "not-a-url"},          // no scheme, no colon — falls through as raw
 	}
 	for _, tt := range tests {
 		got := sessionKey(tt.input)

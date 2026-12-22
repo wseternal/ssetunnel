@@ -67,7 +67,7 @@ func mapButton(btn string) string {
 var validModifiers = map[string]bool{
 	"ctrl": true, "control": true,
 	"shift": true,
-	"alt": true, "option": true,
+	"alt":   true, "option": true,
 	"cmd": true, "command": true, "super": true,
 }
 
