@@ -45,12 +45,17 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [connectedAgents, setConnectedAgents] = useState<ConnectedAgent[]>([]);
   const refreshingSessionRef = useRef(false);
+  // Bumped when the session is changed directly (login/logout) so an older
+  // in-flight refresh cannot overwrite the newer state when it resolves.
+  const sessionEpochRef = useRef(0);
 
   const refreshSession = useCallback(async () => {
     if (refreshingSessionRef.current) return;
     refreshingSessionRef.current = true;
+    const epoch = sessionEpochRef.current;
     try {
       const s = await bridge.getSession();
+      if (sessionEpochRef.current !== epoch) return;
       // Keep the previous object when nothing changed so the poll effect (and
       // the Shell/Desktop pages keyed on session identity) do not restart.
       setSession(prev => {
@@ -62,7 +67,7 @@ export default function App() {
         return s;
       });
     } catch {
-      setSession(null);
+      if (sessionEpochRef.current === epoch) setSession(null);
     } finally {
       refreshingSessionRef.current = false;
     }
@@ -119,7 +124,8 @@ export default function App() {
   const handleLogin = async (server: string, tunnelServer: string, username: string, password: string, totpCode: string) => {
     try {
       const result = await bridge.login(server, tunnelServer, username, password, totpCode);
-      await refreshSession();
+      sessionEpochRef.current += 1;
+      setSession(result);
       setLoginError('');
       setLoginOpen(false);
       if (result.warning) {
@@ -134,6 +140,7 @@ export default function App() {
     try {
       await bridge.logout();
     } catch { /* ignore */ }
+    sessionEpochRef.current += 1;
     setSession(null);
   };
 
