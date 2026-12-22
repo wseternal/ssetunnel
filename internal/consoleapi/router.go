@@ -74,8 +74,8 @@ func (r *Router) SetObjectStoreMetrics(m *metrics.ObjectStoreMetrics) {
 
 func NewRouter(store *auth.Store, reg *server.Registry) *Router {
 	api := &API{
-		store:         store,
-		reg:           reg,
+		store:            store,
+		reg:              reg,
 		pwRateCount:      make(map[string]int),
 		pwRateReset:      make(map[string]time.Time),
 		totpRateCount:    make(map[string]int),
@@ -982,7 +982,7 @@ func (a *API) handleTOTPStatus(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"enrolled":               enrolled,
+		"enrolled":                 enrolled,
 		"recovery_codes_remaining": remaining,
 	})
 }

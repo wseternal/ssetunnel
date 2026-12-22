@@ -39,32 +39,32 @@ type ModuleCatalog struct {
 
 // CommittedCatalog is a validated catalog ready for discovery and invocation.
 type CommittedCatalog struct {
-	Epoch      string
-	Modules    map[string]*ModuleInfo // moduleID → info
-	Revision   int
+	Epoch       string
+	Modules     map[string]*ModuleInfo // moduleID → info
+	Revision    int
 	PublishedAt time.Time
 }
 
 // ModuleInfo holds information about a registered module.
 type ModuleInfo struct {
-	ModuleID       string
-	ServiceName    string
-	ServiceVersion string
-	Revision       string
-	OpenAPIYAML    []byte
+	ModuleID         string
+	ServiceName      string
+	ServiceVersion   string
+	Revision         string
+	OpenAPIYAML      []byte
 	ValidatedOpenAPI *agentmod.ValidatedOpenAPI
-	Health         moduleproto.HealthEntry
-	UI             []moduleproto.UIEntry
+	Health           moduleproto.HealthEntry
+	UI               []moduleproto.UIEntry
 }
 
 // SnapshotReassembly tracks an in-progress snapshot transfer.
 type SnapshotReassembly struct {
-	Epoch       string
-	ModuleCount int
-	TotalSize   int64
-	Chunks      [][]byte
+	Epoch        string
+	ModuleCount  int
+	TotalSize    int64
+	Chunks       [][]byte
 	ReceivedSize int64
-	StartedAt   time.Time
+	StartedAt    time.Time
 }
 
 // NewModuleCatalog creates a new catalog for the given session.

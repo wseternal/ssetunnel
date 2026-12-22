@@ -566,7 +566,7 @@ func TestFPSCallbackInvoked(t *testing.T) {
 	}
 
 	var (
-		mu2      sync.Mutex
+		mu2       sync.Mutex
 		frameAts2 []time.Time
 	)
 	fw2 := &frameRecorder{

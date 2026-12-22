@@ -36,8 +36,8 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, fmt.Errorf("clean stale memtables in %s: %w", dir, err)
 	}
 	opts := badger.DefaultOptions(dir)
-	opts.Logger = nil          // silence badger logs
-	opts.SyncWrites = false    // metrics are not critical enough for fsync
+	opts.Logger = nil       // silence badger logs
+	opts.SyncWrites = false // metrics are not critical enough for fsync
 	opts.CompactL0OnClose = true
 	db, err := badger.Open(opts)
 	if err != nil {

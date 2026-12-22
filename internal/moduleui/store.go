@@ -76,10 +76,10 @@ type Store struct {
 
 // CachedAsset is a verified and cached UI asset.
 type CachedAsset struct {
-	Data      []byte
-	Digest    string
-	Size      int64
-	CachedAt  time.Time
+	Data     []byte
+	Digest   string
+	Size     int64
+	CachedAt time.Time
 }
 
 // NewStore creates a new UI store with the given maximum cache size.

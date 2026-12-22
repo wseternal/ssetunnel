@@ -13,16 +13,16 @@ type ModuleMetrics struct {
 	mu sync.RWMutex
 
 	// Catalog metrics.
-	CatalogSize       atomic.Int64  // Current number of modules in catalog.
-	SnapshotCount     atomic.Int64  // Total snapshots received.
+	CatalogSize        atomic.Int64 // Current number of modules in catalog.
+	SnapshotCount      atomic.Int64 // Total snapshots received.
 	SnapshotDurationNs atomic.Int64 // Last snapshot sync duration in nanoseconds.
-	SnapshotErrors    atomic.Int64  // Failed snapshot commits.
+	SnapshotErrors     atomic.Int64 // Failed snapshot commits.
 
 	// Invocation metrics.
-	InvocationsTotal   atomic.Int64 // Total invocations attempted.
-	InvocationsActive  atomic.Int64 // Currently active invocations.
-	InvocationsPending atomic.Int64 // Currently pending invocations.
-	InvocationsFailed  atomic.Int64 // Failed invocations (timeout, error).
+	InvocationsTotal    atomic.Int64 // Total invocations attempted.
+	InvocationsActive   atomic.Int64 // Currently active invocations.
+	InvocationsPending  atomic.Int64 // Currently pending invocations.
+	InvocationsFailed   atomic.Int64 // Failed invocations (timeout, error).
 	InvocationsCanceled atomic.Int64 // Canceled invocations.
 
 	// Data plane metrics.
@@ -35,10 +35,10 @@ type ModuleMetrics struct {
 	ErrorsModule    atomic.Int64 // Module errors (unhealthy, crash).
 
 	// UI metrics.
-	UIRequestsTotal atomic.Int64 // Total UI asset requests.
+	UIRequestsTotal  atomic.Int64 // Total UI asset requests.
 	UIRequestsFailed atomic.Int64 // Failed UI asset requests.
-	UICacheHits     atomic.Int64 // Cache hits for UI assets.
-	UICacheMisses   atomic.Int64 // Cache misses for UI assets.
+	UICacheHits      atomic.Int64 // Cache hits for UI assets.
+	UICacheMisses    atomic.Int64 // Cache misses for UI assets.
 
 	// Recent samples (ring buffer).
 	samples    []ModuleSample
@@ -48,16 +48,16 @@ type ModuleMetrics struct {
 
 // ModuleSample is a point-in-time snapshot of module metrics.
 type ModuleSample struct {
-	Timestamp         time.Time `json:"timestamp"`
-	CatalogSize       int64     `json:"catalog_size"`
-	InvocationsActive int64     `json:"invocations_active"`
-	InvocationsPending int64    `json:"invocations_pending"`
-	InvocationsFailed int64     `json:"invocations_failed_total"`
-	BytesSent         int64     `json:"bytes_sent"`
-	BytesReceived     int64     `json:"bytes_received"`
-	ErrorsTransport   int64     `json:"errors_transport"`
-	ErrorsRegistry    int64     `json:"errors_registry"`
-	ErrorsModule      int64     `json:"errors_module"`
+	Timestamp          time.Time `json:"timestamp"`
+	CatalogSize        int64     `json:"catalog_size"`
+	InvocationsActive  int64     `json:"invocations_active"`
+	InvocationsPending int64     `json:"invocations_pending"`
+	InvocationsFailed  int64     `json:"invocations_failed_total"`
+	BytesSent          int64     `json:"bytes_sent"`
+	BytesReceived      int64     `json:"bytes_received"`
+	ErrorsTransport    int64     `json:"errors_transport"`
+	ErrorsRegistry     int64     `json:"errors_registry"`
+	ErrorsModule       int64     `json:"errors_module"`
 }
 
 // NewModuleMetrics creates a module metrics collector with the given

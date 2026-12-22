@@ -17,13 +17,13 @@ import (
 	"testing"
 	"time"
 
+	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 	"github.com/wseternal/ssetunnel/internal/agent"
 	"github.com/wseternal/ssetunnel/internal/auth"
 	"github.com/wseternal/ssetunnel/internal/connect"
 	"github.com/wseternal/ssetunnel/internal/consoleapi"
 	"github.com/wseternal/ssetunnel/internal/server"
 	"github.com/wseternal/ssetunnel/migrations"
-	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 )
 
 // ---------------------------------------------------------------------------
@@ -39,12 +39,12 @@ var (
 	noAuthURL string // server HTTP URL for connect client
 
 	// Auth server: agent must present a valid token.
-	authSrv   *server.Server
-	authURL   string // server HTTP URL for connect client
-	authStore  *auth.Store
-	agentToken string
+	authSrv          *server.Server
+	authURL          string // server HTTP URL for connect client
+	authStore        *auth.Store
+	agentToken       string
 	userSessionToken string
-	consoleURL string
+	consoleURL       string
 )
 
 func TestMain(m *testing.M) {

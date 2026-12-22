@@ -20,12 +20,12 @@ var (
 // When AgentID is nil, this row is the default config applied to all
 // agents that don't have an explicit per-agent row.
 type AgentConfig struct {
-	ID              int64    `json:"id"`
-	AgentID         *string  `json:"agent_id"` // nil = default row
-	AllowedTargets  []string `json:"allowed_targets"`
-	Description     string   `json:"description"`
-	CreatedAt       string   `json:"created_at"`
-	UpdatedAt       string   `json:"updated_at"`
+	ID             int64    `json:"id"`
+	AgentID        *string  `json:"agent_id"` // nil = default row
+	AllowedTargets []string `json:"allowed_targets"`
+	Description    string   `json:"description"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 // GetAgentConfig returns the config for a specific agent_id.

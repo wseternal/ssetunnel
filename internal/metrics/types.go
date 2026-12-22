@@ -9,11 +9,11 @@ type MetricSample struct {
 	AgentID      string    `json:"agent_id"`
 	BytesUp      uint64    `json:"bytes_up"`
 	BytesDown    uint64    `json:"bytes_down"`
-	ThroughputUp float64   `json:"throughput_up_bps"`  // bytes/sec
-	ThroughputDn float64   `json:"throughput_dn_bps"`  // bytes/sec
+	ThroughputUp float64   `json:"throughput_up_bps"` // bytes/sec
+	ThroughputDn float64   `json:"throughput_dn_bps"` // bytes/sec
 	LatencyP50   float64   `json:"latency_p50_ms"`
 	LatencyP95   float64   `json:"latency_p95_ms"`
-	ErrorRate    float64   `json:"error_rate"`          // 0.0–1.0
+	ErrorRate    float64   `json:"error_rate"` // 0.0–1.0
 	ActiveConns  int       `json:"active_conns"`
 }
 
@@ -60,8 +60,8 @@ type AgentMetrics struct {
 
 // Overview is the global summary returned by the metrics overview endpoint.
 type Overview struct {
-	ActiveAgents     int     `json:"active_agents"`
-	ThroughputUpBps  float64 `json:"throughput_up_bps"`
-	ThroughputDnBps  float64 `json:"throughput_dn_bps"`
-	ErrorRate        float64 `json:"error_rate"`
+	ActiveAgents    int     `json:"active_agents"`
+	ThroughputUpBps float64 `json:"throughput_up_bps"`
+	ThroughputDnBps float64 `json:"throughput_dn_bps"`
+	ErrorRate       float64 `json:"error_rate"`
 }

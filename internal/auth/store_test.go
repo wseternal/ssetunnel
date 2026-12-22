@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
+	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 	"github.com/wseternal/ssetunnel/internal/auth"
 	"github.com/wseternal/ssetunnel/migrations"
-	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 )
 
 func TestAuthStore_TokenLifecycle(t *testing.T) {

@@ -43,7 +43,7 @@ type MetricsCollector struct {
 	params   map[string]TransportParams
 
 	// Last tuning decision per agent (updated by the tuner via SetLastDecision)
-	decisionMu  sync.Mutex
+	decisionMu   sync.Mutex
 	lastDecision map[string]*TuningDecision
 
 	stopCh chan struct{}

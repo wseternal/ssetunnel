@@ -170,8 +170,8 @@ func TestValidateScrollDirection(t *testing.T) {
 		{"down", "down"},
 		{"left", "left"},
 		{"right", "right"},
-		{"", "down"},       // default
-		{"bad", "down"},    // default
+		{"", "down"},    // default
+		{"bad", "down"}, // default
 	}
 	for _, tt := range tests {
 		if got := ValidateScrollDirection(tt.in); got != tt.want {

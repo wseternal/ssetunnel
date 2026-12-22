@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 	"github.com/wseternal/ssetunnel/internal/auth"
 	"github.com/wseternal/ssetunnel/internal/consoleapi"
 	"github.com/wseternal/ssetunnel/internal/server"
 	"github.com/wseternal/ssetunnel/migrations"
-	orcapostgres "github.com/visdomtech/orcacommon/postgres"
 )
 
 func TestConsoleAPI(t *testing.T) {
