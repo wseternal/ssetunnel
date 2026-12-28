@@ -440,9 +440,10 @@ func ReadExternalAgentStatus() *AgentStatusInfo {
 	// a binary that predates heartbeats and cannot refresh itself, so the PID
 	// probe above remains the only signal for it.
 	if !info.HeartbeatAt.IsZero() && time.Since(info.HeartbeatAt) > statusStaleAfter {
+		beat := info.HeartbeatAt.Format(time.RFC3339)
 		logRejectionOnce(
-			fmt.Sprintf("stale:%d:%d", info.PID, info.HeartbeatAt.Unix()),
-			fmt.Sprintf("entry stale (pid %d, last heartbeat %s)", info.PID, info.HeartbeatAt.Format(time.RFC3339)),
+			fmt.Sprintf("stale:%d:%s", info.PID, beat),
+			fmt.Sprintf("entry stale (pid %d, last heartbeat %s)", info.PID, beat),
 		)
 		return nil
 	}
