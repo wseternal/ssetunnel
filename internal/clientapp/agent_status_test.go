@@ -1,33 +1,10 @@
 package clientapp
 
 import (
-	"encoding/json"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
-
-// writeStatusRecord writes an agent status record into a throwaway HOME so the
-// reader's file path resolution is exercised end to end. The record uses the
-// test process's own PID because the reader's only liveness probe is the OS.
-func writeStatusRecord(t *testing.T, info AgentStatusInfo) {
-	t.Helper()
-	path, err := agentStatusFilePath()
-	if err != nil {
-		t.Fatalf("status file path: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	data, err := json.Marshal(info)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatalf("write status file: %v", err)
-	}
-}
 
 // TestReadExternalAgentStatusFreshness pins the two-way requirement on the
 // freshness signal: a live agent stays visible no matter how long it has been
@@ -69,7 +46,13 @@ func TestReadExternalAgentStatusFreshness(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			writeStatusRecord(t, AgentStatusInfo{
+			path, err := agentStatusFilePath()
+			if err != nil {
+				t.Fatalf("status file path: %v", err)
+			}
+			// The production writer keeps the on-disk shape under test: a field
+			// dropped from the JSON encoder fails here, not in the browser.
+			writeAgentStatusFile(path, AgentStatusInfo{
 				PID:         os.Getpid(),
 				StartedAt:   tt.started,
 				HeartbeatAt: tt.beat,
