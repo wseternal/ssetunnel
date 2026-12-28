@@ -358,14 +358,19 @@ func (s *Server) handleConnectRestart(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// pollingPaths are GET endpoints the frontend polls on a timer.
-// Logging them would flood the terminal with repetitive lines.
-var pollingPaths = map[string]bool{
-	"/api/agent/status":        true,
-	"/api/connect/list":        true,
-	"/api/v1/connected-agents": true,
-	"/api/v1/metrics/agents":   true,
-	"/api/v1/shell/sessions":   true,
+// quietPaths are endpoints that repeat on a timer: the frontend polls the GET
+// entries, and the Shell and Desktop transports post one batch per few hundred
+// milliseconds to the connect-up entries. A successful request on these paths
+// is not logged; errors are.
+var quietPaths = map[string]bool{
+	"/api/agent/status":            true,
+	"/api/connect/list":            true,
+	"/api/v1/connected-agents":     true,
+	"/api/v1/metrics/agents":       true,
+	"/api/v1/shell/sessions":       true,
+	"/api/v1/shell/connect-up":     true,
+	"/api/v1/shell/resize":         true,
+	"/api/v1/remoteapp/connect-up": true,
 }
 
 // statusWriter records the response status so requestLogging can report it.
@@ -402,8 +407,8 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 }
 
 // requestLogging logs API requests for audit and debugging. Successful
-// polling GETs are silenced to keep the terminal output clean; errors are
-// always logged, including on polling paths.
+// requests on repeating paths are silenced to keep the terminal output clean;
+// errors are always logged, including on quiet paths.
 func requestLogging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -412,8 +417,8 @@ func requestLogging(next http.Handler) http.Handler {
 		if sw.status == 0 {
 			sw.status = http.StatusOK
 		}
-		polling := r.Method == http.MethodGet && pollingPaths[r.URL.Path]
-		if !polling || sw.status >= 400 {
+		quiet := quietPaths[r.URL.Path]
+		if !quiet || sw.status >= 400 {
 			log.Printf("api: %s %s -> %d (%s)", r.Method, r.URL.Path, sw.status, time.Since(start).Round(time.Millisecond))
 		}
 	})
