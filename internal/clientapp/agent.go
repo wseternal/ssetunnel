@@ -391,6 +391,25 @@ func readStatusFile(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, statusFileMaxBytes))
 }
 
+// rejectionLog remembers the last rejection this process reported. The browser
+// UI poll paths call ReadExternalAgentStatus several times a second, so a
+// leftover record must be reported once instead of on every read.
+var rejectionLog struct {
+	mu  sync.Mutex
+	key string
+}
+
+// logRejectionOnce logs msg unless it repeats the previously logged rejection.
+func logRejectionOnce(key, msg string) {
+	rejectionLog.mu.Lock()
+	repeat := rejectionLog.key == key
+	rejectionLog.key = key
+	rejectionLog.mu.Unlock()
+	if !repeat {
+		log.Printf("agent: status file: %s", msg)
+	}
+}
+
 // ReadExternalAgentStatus checks for an agent status file written by a
 // process outside the UI server (e.g. `cli agent run` or a service).
 // It returns nil when no file exists, the file is corrupt, the recorded
@@ -406,12 +425,12 @@ func ReadExternalAgentStatus() *AgentStatusInfo {
 	}
 	var info AgentStatusInfo
 	if err := json.Unmarshal(data, &info); err != nil {
-		log.Printf("agent: status file: parse error: %v", err)
+		logRejectionOnce("parse", fmt.Sprintf("parse error: %v", err))
 		return nil
 	}
 	if info.PID <= 0 || !processAlive(info.PID) {
 		if info.PID > 0 {
-			log.Printf("agent: status file: pid %d not alive", info.PID)
+			logRejectionOnce(fmt.Sprintf("dead:%d", info.PID), fmt.Sprintf("pid %d not alive", info.PID))
 		}
 		return nil
 	}
@@ -421,7 +440,10 @@ func ReadExternalAgentStatus() *AgentStatusInfo {
 	// a binary that predates heartbeats and cannot refresh itself, so the PID
 	// probe above remains the only signal for it.
 	if !info.HeartbeatAt.IsZero() && time.Since(info.HeartbeatAt) > statusStaleAfter {
-		log.Printf("agent: status file: entry stale (last heartbeat %s)", info.HeartbeatAt.Format(time.RFC3339))
+		logRejectionOnce(
+			fmt.Sprintf("stale:%d:%d", info.PID, info.HeartbeatAt.Unix()),
+			fmt.Sprintf("entry stale (pid %d, last heartbeat %s)", info.PID, info.HeartbeatAt.Format(time.RFC3339)),
+		)
 		return nil
 	}
 	return &info
