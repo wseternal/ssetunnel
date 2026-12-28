@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.0](https://github.com/wseternal/ssetunnel/compare/v1.17.0...v1.18.0) (2026-12-28)
+
+
+### Features
+
+* **cli-ui:** add shared Cloud Shell and Remote Desktop pages ([#112](https://github.com/wseternal/ssetunnel/issues/112)) ([918bbc6](https://github.com/wseternal/ssetunnel/commit/918bbc6264447a7c56a067b26efb16fd34b9656f))
+
+
+### Bug Fixes
+
+* **cli-ui:** keep long-running agents visible via a status heartbeat ([#114](https://github.com/wseternal/ssetunnel/issues/114)) ([c19b710](https://github.com/wseternal/ssetunnel/commit/c19b710c7d672393beaf68a666bd3db617955e11))
+
 ## [1.17.0](https://github.com/wseternal/ssetunnel/compare/v1.16.0...v1.17.0) (2026-12-15)
 
 
