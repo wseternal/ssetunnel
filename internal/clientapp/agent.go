@@ -178,7 +178,8 @@ func RunAgent(ctx context.Context, cfg AgentConfig) error {
 		log.Printf("agent: status file: %v", pathErr)
 	} else {
 		moduleAPIURL = ag.ModuleAPIURL()
-		writeAgentStatusFile(statusPath, AgentStatusInfo{
+		now := time.Now()
+		record := AgentStatusInfo{
 			PID:          os.Getpid(),
 			ServerURL:    sess.URL,
 			Target:       cfg.Target,
@@ -186,10 +187,20 @@ func RunAgent(ctx context.Context, cfg AgentConfig) error {
 			BatchSize:    batch,
 			Concurrency:  conc,
 			Compress:     cfg.Compress,
-			StartedAt:    time.Now(),
+			StartedAt:    now,
+			HeartbeatAt:  now,
 			ModuleAPIURL: moduleAPIURL,
-		})
-		defer removeAgentStatusFile(statusPath)
+		}
+		writeAgentStatusFile(statusPath, record)
+		log.Printf("agent: status file written: %s (pid=%d)", statusPath, record.PID)
+		// Keep the record fresh for as long as this process owns it. Readers
+		// judge the record by its last heartbeat, so an agent that runs for
+		// weeks stays visible while one that crashed expires on its own.
+		stopHeartbeat := startStatusHeartbeat(statusPath, record)
+		defer func() {
+			stopHeartbeat()
+			removeAgentStatusFile(statusPath)
+		}()
 	}
 	if moduleAPIURL != "" {
 		log.Printf("agent: module API URL %s", moduleAPIURL)
@@ -222,16 +233,27 @@ type AgentStatusInfo struct {
 	Compress    bool      `json:"compress"`
 	StartedAt   time.Time `json:"started_at"`
 
+	// HeartbeatAt is the last time the owning process refreshed the record.
+	// Readers treat the record as live only while this stays recent, which
+	// separates a running agent from the leftovers of a crashed one without
+	// relying on the record's age.
+	HeartbeatAt time.Time `json:"heartbeat_at"`
+
 	// ModuleAPIURL is the agent's direct module API base URL
 	// (http://127.0.0.1:<port>). Empty when the API is not running, which is
 	// also the case for an agent built without module support.
 	ModuleAPIURL string `json:"module_api_url,omitempty"`
 }
 
-// statusFileMaxAge is the maximum age of a status file entry before it
-// is considered stale. Entries older than this are rejected to mitigate
-// PID-reuse false positives after crashes or reboots.
-const statusFileMaxAge = 7 * 24 * time.Hour
+// statusHeartbeatInterval is how often the running agent refreshes the
+// status record.
+const statusHeartbeatInterval = 30 * time.Second
+
+// statusStaleAfter is how old the last heartbeat may be before the record
+// stops counting as live. Ten missed beats absorb delayed scheduling, disk
+// latency, and a short laptop suspend, while retiring a crashed agent within
+// minutes instead of waiting for the record itself to age out.
+const statusStaleAfter = 5 * time.Minute
 
 // statusFileMaxBytes is the maximum size of a status file read.
 // The expected payload is ~200 bytes; 4 KiB provides ample headroom.
@@ -294,7 +316,34 @@ func writeAgentStatusFile(path string, info AgentStatusInfo) {
 		_ = os.Remove(tmp)
 		return
 	}
-	log.Printf("agent: status file written: %s (pid=%d)", path, info.PID)
+}
+
+// startStatusHeartbeat refreshes the record every statusHeartbeatInterval
+// until the returned stop function is called. The stop function waits for the
+// goroutine to exit so a caller that removes the file next never races with an
+// in-flight write.
+func startStatusHeartbeat(path string, record AgentStatusInfo) (stop func()) {
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(statusHeartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				record.HeartbeatAt = time.Now()
+				writeAgentStatusFile(path, record)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		wg.Wait()
+	}
 }
 
 // removeAgentStatusFile deletes the status file only if it still contains
@@ -345,7 +394,7 @@ func readStatusFile(path string) ([]byte, error) {
 // ReadExternalAgentStatus checks for an agent status file written by a
 // process outside the UI server (e.g. `cli agent run` or a service).
 // It returns nil when no file exists, the file is corrupt, the recorded
-// PID is dead, or the entry is stale (older than statusFileMaxAge).
+// PID is dead, or the heartbeat has stopped (older than statusStaleAfter).
 func ReadExternalAgentStatus() *AgentStatusInfo {
 	path, err := agentStatusFilePath()
 	if err != nil {
@@ -366,9 +415,13 @@ func ReadExternalAgentStatus() *AgentStatusInfo {
 		}
 		return nil
 	}
-	// Reject stale entries to mitigate PID-reuse false positives.
-	if !info.StartedAt.IsZero() && time.Since(info.StartedAt) > statusFileMaxAge {
-		log.Printf("agent: status file: entry stale (started %s)", info.StartedAt.Format(time.RFC3339))
+	// Freshness comes from the heartbeat, not from the record's own age: a
+	// live agent keeps refreshing the record, while a crashed one leaves a
+	// record that stops advancing. A record without a heartbeat was written by
+	// a binary that predates heartbeats and cannot refresh itself, so the PID
+	// probe above remains the only signal for it.
+	if !info.HeartbeatAt.IsZero() && time.Since(info.HeartbeatAt) > statusStaleAfter {
+		log.Printf("agent: status file: entry stale (last heartbeat %s)", info.HeartbeatAt.Format(time.RFC3339))
 		return nil
 	}
 	return &info
